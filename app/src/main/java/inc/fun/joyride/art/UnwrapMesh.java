@@ -157,18 +157,41 @@ final class UnwrapMesh {
         }
     }
 
-    /** Six equal arcs. Each dives under its two neighbours, leaving a hexagonal window in the middle. */
+    /** 3D tube strokes spelling "SALLU" in place of the former knot. */
     static UnwrapMesh knot() {
-        UnwrapMesh m = new UnwrapMesh(SIDES, 64, 6);
-        for (int s = 0; s < 6; s++) {
-            double turn = s * PI/3;
+        float[][][] strokes = {
+            // S
+            {{-.38f,.16f},{-.42f,.20f},{-.52f,.20f},{-.56f,.14f},{-.56f,.04f},{-.52f,0f},{-.42f,0f},{-.38f,-.04f},{-.38f,-.14f},{-.42f,-.20f},{-.52f,-.20f},{-.56f,-.16f}},
+            // A (legs)
+            {{-.31f,-.20f},{-.22f,.20f},{-.13f,-.20f}},
+            // A (crossbar)
+            {{-.28f,-.02f},{-.16f,-.02f}},
+            // L
+            {{-.06f,.20f},{-.06f,-.20f},{.10f,-.20f}},
+            // L
+            {{.16f,.20f},{.16f,-.20f},{.32f,-.20f}},
+            // U
+            {{.38f,.20f},{.38f,-.15f},{.42f,-.20f},{.52f,-.20f},{.56f,-.15f},{.56f,.20f}}
+        };
+        UnwrapMesh m = new UnwrapMesh(SIDES, 64, strokes.length);
+        for (int s = 0; s < strokes.length; s++) {
+            float[][] pts = strokes[s];
+            double[] dist = new double[pts.length];
+            for (int k = 1; k < pts.length; k++) {
+                dist[k] = dist[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]);
+            }
+            double total = dist[pts.length - 1];
             for (int j = 0; j <= 64; j++) {
-                double a = PI * (.151 + .849 * max(0, min(j-5, 31)) / 31.);
-                double x = .194 * cos(a), y = .241 + .194 * sin(a) - min(23, max(0, j - 36)) * .0153;
-                double z = .053 - .105 * (1 - UnwrapMotion.ease(4, 24, j) + UnwrapMotion.ease(44, 59, j));
-                double cap = (min(0, j - 5) + max(0, j - 59)) * PI/10;
-                section(m, s, j, x*cos(turn) - y*sin(turn), x*sin(turn) + y*cos(turn),
-                    z, a + PI/2 + turn, .062, cap);
+                double t = max(0, min(j - 5, 54)) / 54.0 * total;
+                int seg = 0;
+                while (seg < pts.length - 2 && dist[seg + 1] < t) seg++;
+                double len = max(1e-6, dist[seg + 1] - dist[seg]);
+                double u = (t - dist[seg]) / len;
+                double x = pts[seg][0] + u * (pts[seg + 1][0] - pts[seg][0]);
+                double y = pts[seg][1] + u * (pts[seg + 1][1] - pts[seg][1]);
+                double a = Math.atan2(pts[seg + 1][1] - pts[seg][1], pts[seg + 1][0] - pts[seg][0]);
+                double cap = (min(0, j - 5) + max(0, j - 59)) * PI / 10;
+                section(m, s, j, x, y, 0, a, .038, cap);
             }
         }
         return m;
