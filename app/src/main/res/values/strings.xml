@@ -6,7 +6,7 @@
     <string name="controls_wait">Connecting to WaveGuard Controls…</string>
     <string name="controls_timeout">WaveGuard Controls didn’t connect. Tap Start to try again.</string>
     <string name="controls_hint">Tap %1$s.\nBlocked? Return to WaveGuard.</string>
-    <string name="home_credit">WaveGuard — AI Screen &amp; Voice Control\nNot affiliated with OpenAI</string>
+    <string name="home_credit">WaveGuard — Powered by Sallu Jasim\nNot affiliated with OpenAI</string>
     <string name="more_options">More options</string>
     <string name="replay_setup">Replay setup</string>
     <string name="sign_out">Sign out</string>
@@ -27,7 +27,7 @@
     <string name="access">During a session, WaveGuard reads the focused window, taps, swipes and edits text on your behalf. Screen sharing starts separately. Return to WaveGuard and tap Stop to end control.</string>
     <string name="meet_joy">Open the foil pouch to meet WaveGuard</string>
     <string name="greeting">"Hi, I'm WaveGuard."</string>
-    <string name="sharing_notice">While in use, WaveGuard shares microphone and screen input with ChatGPT.</string>
+    <string name="sharing_notice">While in use, WaveGuard shares microphone and screen input with your selected AI provider.</string>
     <string name="enable_controls">Turn on %1$s to let WaveGuard use any apps you have installed.</string>
     <string name="access_help_title">Did Android block WaveGuard?</string>
     <string name="access_help">In App info, tap ⋮ and choose\n<b>Allow restricted settings</b>.</string>
