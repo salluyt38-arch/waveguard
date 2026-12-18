@@ -6,7 +6,7 @@ import org.json.JSONObject
 
 class VisionConfig(context: Context) {
     enum class Provider(val id: String, val defaultUrl: String, val defaultModel: String) {
-        GEMINI("gemini", "https://generativelanguage.googleapis.com/v1beta", "gemini-2.5-flash"),
+        GEMINI("gemini", "https://generativelanguage.googleapis.com/v1beta", "gemini-3.5-flash"),
         OPENAI("openai", "https://api.openai.com/v1", "gpt-4o-mini"),
     }
 

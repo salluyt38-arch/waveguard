@@ -85,7 +85,7 @@ internal class VisionAgent(private val settings: VisionConfig.Settings) {
             postJson("$base/models/$model:generateContent?key=${settings.apiKey}", body, emptyMap())
         } catch (e: Exception) {
             if (e.message?.contains("HTTP 404") != true) throw e
-            val fallback = discoverGeminiModel(base) ?: throw e
+            val fallback = discoverGeminiModel(base, model) ?: throw e
             resolvedModel = fallback
             postJson("$base/models/$fallback:generateContent?key=${settings.apiKey}", body, emptyMap())
         }
@@ -93,7 +93,7 @@ internal class VisionAgent(private val settings: VisionConfig.Settings) {
             .getJSONArray("parts").getJSONObject(0).getString("text")
     }
 
-    private fun discoverGeminiModel(base: String): String? {
+    private fun discoverGeminiModel(base: String, exclude: String): String? {
         val conn = (URL("$base/models?key=${settings.apiKey}").openConnection() as HttpURLConnection).apply {
             connectTimeout = 10_000
             readTimeout = 15_000
@@ -107,15 +107,14 @@ internal class VisionAgent(private val settings: VisionConfig.Settings) {
                 val m = models.getJSONObject(i)
                 val methods = m.optJSONArray("supportedGenerationMethods")?.toString().orEmpty()
                 val name = m.optString("name").removePrefix("models/")
-                if (methods.contains("generateContent") && name.contains("gemini") &&
+                if (name != exclude && methods.contains("generateContent") && name.contains("gemini") &&
                     !name.contains("tts") && !name.contains("image") && !name.contains("audio") && !name.contains("exp")) {
                     candidates.add(name)
                 }
             }
-            listOf("gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash").firstOrNull { it in candidates }
-                ?: candidates.firstOrNull { it.contains("flash") && !it.contains("lite") && !it.contains("8b") }
-                ?: candidates.firstOrNull { it.contains("flash") }
-                ?: candidates.firstOrNull()
+            candidates.sortedDescending().firstOrNull { it.contains("flash") && !it.contains("lite") && !it.contains("8b") }
+                ?: candidates.sortedDescending().firstOrNull { it.contains("flash") }
+                ?: candidates.sortedDescending().firstOrNull()
         } catch (_: Exception) {
             null
         } finally {
