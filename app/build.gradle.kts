@@ -1,7 +1,7 @@
 plugins { id("com.android.application") }
 
 android {
-    namespace = "inc.fun.joyride"
+    namespace = "com.waveguard.app"
     compileSdk = 37
     // F-Droid requires the APK signature block to omit Play dependency metadata.
     dependenciesInfo { includeInApk = false }
