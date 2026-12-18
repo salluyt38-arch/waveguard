@@ -107,9 +107,13 @@ internal class VisionAgent(private val settings: VisionConfig.Settings) {
                 val m = models.getJSONObject(i)
                 val methods = m.optJSONArray("supportedGenerationMethods")?.toString().orEmpty()
                 val name = m.optString("name").removePrefix("models/")
-                if (methods.contains("generateContent") && name.contains("gemini")) candidates.add(name)
+                if (methods.contains("generateContent") && name.contains("gemini") &&
+                    !name.contains("tts") && !name.contains("image") && !name.contains("audio") && !name.contains("exp")) {
+                    candidates.add(name)
+                }
             }
-            candidates.firstOrNull { it.contains("flash") && !it.contains("lite") && !it.contains("8b") }
+            listOf("gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash").firstOrNull { it in candidates }
+                ?: candidates.firstOrNull { it.contains("flash") && !it.contains("lite") && !it.contains("8b") }
                 ?: candidates.firstOrNull { it.contains("flash") }
                 ?: candidates.firstOrNull()
         } catch (_: Exception) {
@@ -152,7 +156,9 @@ internal class VisionAgent(private val settings: VisionConfig.Settings) {
             val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
             if (code !in 200..299) {
                 android.util.Log.w("WaveGuard", "Vision HTTP $code (${settings.provider.id}/${settings.model}): $text")
-                error("Vision HTTP $code (${settings.model})")
+                val msg = runCatching { JSONObject(text).optJSONObject("error")?.optString("message") }.getOrNull()
+                    ?.takeIf { it.isNotBlank() }?.take(120)
+                error(if (msg != null) "Vision HTTP $code: $msg" else "Vision HTTP $code (${settings.model})")
             }
             return JSONObject(text)
         } finally {

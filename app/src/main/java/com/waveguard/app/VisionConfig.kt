@@ -19,7 +19,7 @@ class VisionConfig(context: Context) {
     fun save(provider: Provider, apiKey: String, baseUrl: String, model: String) {
         prefs.edit()
             .putString("provider", provider.id)
-            .putString("apiKey", apiKey.trim())
+            .putString("apiKey", apiKey.replace(Regex("\\s+"), ""))
             .putString("baseUrl", baseUrl.trim().ifEmpty { provider.defaultUrl }.trimEnd('/'))
             .putString("model", model.trim().ifEmpty { provider.defaultModel })
             .apply()
