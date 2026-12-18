@@ -130,7 +130,10 @@ class MainActivity : ComponentActivity() {
                 setup.edit().putBoolean("welcomed", true).apply()
                 show(Page.SIGN_IN)
             }
-            Page.SIGN_IN -> SetupView(this, false, ::goBack, ::configureVision) {}
+            Page.SIGN_IN -> SetupView(this, false, ::goBack, {
+                if (accountReady) show(if (setup.getBoolean("finished", false)) Page.HOME else Page.ACCESS)
+                else configureVision()
+            }) {}
             Page.ACCESS -> SetupView(this, true, ::goBack, ::enableAccess, ::skip)
             Page.HOME -> HomeView(this, {
                 if (live) SkydiveForeground.active?.end() else startVoice()
