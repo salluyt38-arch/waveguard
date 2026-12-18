@@ -188,7 +188,7 @@ class MainActivity : ComponentActivity() {
             awaitingLogin = false
             return show(Page.ACCESS)
         }
-        if ((page == Page.ACCESS || page == Page.HOME) && !login.signedIn && !live) {
+        if ((page == Page.ACCESS || page == Page.HOME) && !accountReady && !live) {
             pendingStart = false
             controlsWait.deadline = 0L
             return show(Page.SIGN_IN)
@@ -531,7 +531,7 @@ class MainActivity : ComponentActivity() {
         super.onActivityResult(code, result, data)
         if (code != SCREEN || !pendingStart) return
         pendingStart = false
-        if (result == RESULT_OK && data != null && login.signedIn && !live) {
+        if (result == RESULT_OK && data != null && accountReady && !live) {
             if (!connected) message = getString(R.string.controls_timeout)
             else startForegroundService(Intent(this, SkydiveForeground::class.java)
                 .putExtra("projection", data).putExtra("task", ""))
