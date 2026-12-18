@@ -66,7 +66,11 @@ internal class VisionAgent(private val settings: VisionConfig.Settings) {
     }
 
     private fun callGemini(system: String, userText: String, jpegBase64: String): String {
-        val url = "${settings.baseUrl}/models/${settings.model}:generateContent?key=${settings.apiKey}"
+        val base = settings.baseUrl.trimEnd('/').let {
+            if (it == "https://generativelanguage.googleapis.com") "$it/v1beta" else it
+        }
+        val model = settings.model.trim().removePrefix("models/")
+        val url = "$base/models/$model:generateContent?key=${settings.apiKey}"
         val body = JSONObject()
             .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", system))))
             .put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", JSONArray()
@@ -109,7 +113,10 @@ internal class VisionAgent(private val settings: VisionConfig.Settings) {
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-            if (code !in 200..299) error("Vision HTTP $code")
+            if (code !in 200..299) {
+                android.util.Log.w("WaveGuard", "Vision HTTP $code (${settings.provider.id}/${settings.model}): $text")
+                error("Vision HTTP $code (${settings.model})")
+            }
             return JSONObject(text)
         } finally {
             conn.disconnect()

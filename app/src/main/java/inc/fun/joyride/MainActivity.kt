@@ -292,6 +292,16 @@ class MainActivity : ComponentActivity() {
             hint = "Base URL (optional)"
             setText(current?.baseUrl.orEmpty())
         }
+        spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            private var first = true
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, pos: Int, id: Long) {
+                if (first) { first = false; return }
+                val p = providers[pos]
+                modelInput.setText(p.defaultModel)
+                urlInput.setText(p.defaultUrl)
+            }
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
         layout.addView(spinner)
         layout.addView(keyInput)
         layout.addView(modelInput)
