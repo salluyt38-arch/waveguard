@@ -65,21 +65,58 @@ internal class VisionAgent(private val settings: VisionConfig.Settings) {
         return JSONObject(slice).optJSONArray("actions") ?: JSONArray()
     }
 
+    private var resolvedModel: String? = null
+
     private fun callGemini(system: String, userText: String, jpegBase64: String): String {
-        val base = settings.baseUrl.trimEnd('/').let {
-            if (it == "https://generativelanguage.googleapis.com") "$it/v1beta" else it
+        val rawBase = settings.baseUrl.trimEnd('/')
+        val base = when {
+            !rawBase.contains("generativelanguage.googleapis.com") -> VisionConfig.Provider.GEMINI.defaultUrl
+            rawBase == "https://generativelanguage.googleapis.com" -> "$rawBase/v1beta"
+            else -> rawBase
         }
-        val model = settings.model.trim().removePrefix("models/")
-        val url = "$base/models/$model:generateContent?key=${settings.apiKey}"
+        val model = (resolvedModel ?: settings.model.trim().removePrefix("models/"))
         val body = JSONObject()
             .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", system))))
             .put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", JSONArray()
                 .put(JSONObject().put("text", userText))
                 .put(JSONObject().put("inlineData", JSONObject().put("mimeType", "image/jpeg").put("data", jpegBase64))))))
             .put("generationConfig", JSONObject().put("responseMimeType", "application/json").put("temperature", 0.1))
-        val res = postJson(url, body, emptyMap())
+        val res = try {
+            postJson("$base/models/$model:generateContent?key=${settings.apiKey}", body, emptyMap())
+        } catch (e: Exception) {
+            if (e.message?.contains("HTTP 404") != true) throw e
+            val fallback = discoverGeminiModel(base) ?: throw e
+            resolvedModel = fallback
+            postJson("$base/models/$fallback:generateContent?key=${settings.apiKey}", body, emptyMap())
+        }
         return res.getJSONArray("candidates").getJSONObject(0).getJSONObject("content")
             .getJSONArray("parts").getJSONObject(0).getString("text")
+    }
+
+    private fun discoverGeminiModel(base: String): String? {
+        val conn = (URL("$base/models?key=${settings.apiKey}").openConnection() as HttpURLConnection).apply {
+            connectTimeout = 10_000
+            readTimeout = 15_000
+        }
+        return try {
+            if (conn.responseCode !in 200..299) return null
+            val text = conn.inputStream.bufferedReader().use { it.readText() }
+            val models = JSONObject(text).optJSONArray("models") ?: return null
+            val candidates = mutableListOf<String>()
+            for (i in 0 until models.length()) {
+                val m = models.getJSONObject(i)
+                val methods = m.optJSONArray("supportedGenerationMethods")?.toString().orEmpty()
+                val name = m.optString("name").removePrefix("models/")
+                if (methods.contains("generateContent") && name.contains("gemini")) candidates.add(name)
+            }
+            candidates.firstOrNull { it.contains("flash") && !it.contains("lite") && !it.contains("8b") }
+                ?: candidates.firstOrNull { it.contains("flash") }
+                ?: candidates.firstOrNull()
+        } catch (_: Exception) {
+            null
+        } finally {
+            conn.disconnect()
+        }
     }
 
     private fun callOpenAi(system: String, userText: String, jpegBase64: String): String {
