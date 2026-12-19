@@ -173,6 +173,10 @@ class SkydiveForeground : android.app.Service() {
                     "back","esc","escape","browser_back","browserback","alt+left" ->
                         ax.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
                     "home" -> ax.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+                    "recents" -> ax.performGlobalAction(AccessibilityService.GLOBAL_ACTION_RECENTS)
+                    "notifications" -> ax.performGlobalAction(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS)
+                    "screenshot" -> ax.performGlobalAction(AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT)
+                    "lock" -> ax.performGlobalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN)
                     "spotlight" -> {
                         val home = packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)
                         val pkg = home?.activityInfo?.packageName ?: return done(false)

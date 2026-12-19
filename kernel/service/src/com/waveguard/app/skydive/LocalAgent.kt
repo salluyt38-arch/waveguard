@@ -1,5 +1,6 @@
 package com.waveguard.app.skydive
 
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -8,12 +9,18 @@ import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
 import android.net.Uri
+import android.os.BatteryManager
+import android.provider.AlarmClock
+import android.provider.Settings
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import org.json.JSONArray
 import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
-/** Zero-API-key local command engine using PackageManager + Accessibility tree. */
+/** Zero-API-key local command engine using PackageManager + Android APIs + Accessibility tree. */
 internal object LocalAgent {
     private val doneSteps = mutableSetOf<String>()
 
@@ -53,9 +60,67 @@ internal object LocalAgent {
         return out
     }
 
+    fun tryInstant(context: Context, rawTask: String, screenW: Int, screenH: Int): JSONArray? {
+        val lower = rawTask.trim().lowercase()
+        val instantKeywords = listOf(
+            "flashlight", "torch", "light on", "light off", "volume", "awaaz", "mute", "unmute",
+            "next song", "previous song", "pause", "play music", "screenshot", "lock", "recent",
+            "notification", "battery", "time", "samay", "date", "tarikh", "wifi", "wi-fi",
+            "bluetooth", "timer", "alarm", "vibrate", "ringtone", "paste", "back", "home",
+            "peeche", "ghar", "scroll down", "scroll up"
+        )
+        val looksLikeMath = Regex("\\d+\\s*(?:\\+|\\-|\\*|x|into|by|/|plus|minus|times)\\s*\\d+").containsMatchIn(lower)
+        if (!looksLikeMath && instantKeywords.none { lower.contains(it) }) return null
+        val res = handleSingle(context, lower, rawTask, screenW, screenH)
+        return if (res.length() > 0) res else null
+    }
+
     private fun handleSingle(context: Context, lower: String, original: String, w: Int, h: Int): JSONArray {
         val out = JSONArray()
         when {
+            lower.contains("screenshot") -> {
+                out.put(JSONObject().put("name", "key").put("key", "screenshot"))
+                return out
+            }
+            lower.contains("lock screen") || lower.contains("phone lock") || lower == "lock" -> {
+                out.put(JSONObject().put("name", "key").put("key", "lock"))
+                return out
+            }
+            lower.contains("recent") -> {
+                out.put(JSONObject().put("name", "key").put("key", "recents"))
+                return out
+            }
+            lower.contains("notification") -> {
+                out.put(JSONObject().put("name", "key").put("key", "notifications"))
+                return out
+            }
+            lower.contains("battery") -> {
+                val bm = context.getSystemService(BatteryManager::class.java)
+                val pct = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: -1
+                val msg = if (pct >= 0) "Battery is $pct percent" else "Battery info unavailable"
+                out.put(JSONObject().put("name", "done").put("text", msg))
+                return out
+            }
+            lower.contains("time") || lower.contains("samay") || lower.contains("kitne baje") -> {
+                val now = SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date())
+                out.put(JSONObject().put("name", "done").put("text", "Time is $now"))
+                return out
+            }
+            lower.contains("date") || lower.contains("tarikh") || lower.contains("aaj kya") -> {
+                val today = SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(Date())
+                out.put(JSONObject().put("name", "done").put("text", "Today is $today"))
+                return out
+            }
+            lower.contains("wifi") || lower.contains("wi-fi") -> {
+                context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                out.put(JSONObject().put("name", "done").put("text", "Opening Wi-Fi settings"))
+                return out
+            }
+            lower.contains("bluetooth") -> {
+                context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                out.put(JSONObject().put("name", "done").put("text", "Opening Bluetooth settings"))
+                return out
+            }
             lower.contains("flashlight") || lower.contains("torch") || lower.contains("light on") || lower.contains("light off") -> {
                 val on = !lower.contains("off") && !lower.contains("band")
                 if (setTorch(context, on)) {
@@ -83,6 +148,16 @@ internal object LocalAgent {
                 out.put(JSONObject().put("name", "done").put("text", "Unmuted"))
                 return out
             }
+            lower.contains("vibrate") -> {
+                runCatching { context.getSystemService(AudioManager::class.java)?.ringerMode = AudioManager.RINGER_MODE_VIBRATE }
+                out.put(JSONObject().put("name", "done").put("text", "Vibrate mode"))
+                return out
+            }
+            lower.contains("ringtone normal") || lower.contains("ringer normal") -> {
+                runCatching { context.getSystemService(AudioManager::class.java)?.ringerMode = AudioManager.RINGER_MODE_NORMAL }
+                out.put(JSONObject().put("name", "done").put("text", "Normal ringer mode"))
+                return out
+            }
             lower.contains("next song") || lower.contains("next track") || lower.contains("agla gaana") -> {
                 mediaKey(context, KeyEvent.KEYCODE_MEDIA_NEXT)
                 out.put(JSONObject().put("name", "done").put("text", "Next track"))
@@ -97,6 +172,43 @@ internal object LocalAgent {
                 mediaKey(context, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
                 out.put(JSONObject().put("name", "done").put("text", "Toggled playback"))
                 return out
+            }
+            lower.contains("paste") -> {
+                val clip = context.getSystemService(ClipboardManager::class.java)?.primaryClip
+                val text = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+                if (text.isNotEmpty()) {
+                    out.put(JSONObject().put("name", "type").put("text", text))
+                    return out
+                }
+            }
+            lower.contains("timer") -> {
+                val sec = parseTimerSeconds(lower)
+                if (sec > 0) {
+                    val intent = Intent(AlarmClock.ACTION_SET_TIMER)
+                        .putExtra(AlarmClock.EXTRA_LENGTH, sec)
+                        .putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    runCatching { context.startActivity(intent) }
+                    out.put(JSONObject().put("name", "done").put("text", "Timer set"))
+                    return out
+                }
+            }
+            lower.contains("alarm") -> {
+                val m = Regex("(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)?").find(lower)
+                if (m != null) {
+                    var hr = m.groupValues[1].toIntOrNull() ?: 7
+                    val min = m.groupValues[2].toIntOrNull() ?: 0
+                    val ampm = m.groupValues[3]
+                    if (ampm == "pm" && hr < 12) hr += 12
+                    if (ampm == "am" && hr == 12) hr = 0
+                    val intent = Intent(AlarmClock.ACTION_SET_ALARM)
+                        .putExtra(AlarmClock.EXTRA_HOUR, hr.coerceIn(0, 23))
+                        .putExtra(AlarmClock.EXTRA_MINUTES, min.coerceIn(0, 59))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    runCatching { context.startActivity(intent) }
+                    out.put(JSONObject().put("name", "done").put("text", "Alarm set"))
+                    return out
+                }
             }
             lower.startsWith("call ") -> {
                 val digits = lower.removePrefix("call ").replace(Regex("[^0-9+]"), "")
@@ -129,6 +241,49 @@ internal object LocalAgent {
             }
             lower.contains("swipe right") -> {
                 out.put(JSONObject().put("name", "drag").put("x", 200).put("y", 500).put("x2", 800).put("y2", 500))
+                return out
+            }
+        }
+
+        evalMath(lower)?.let { ans ->
+            out.put(JSONObject().put("name", "done").put("text", "Answer is $ans"))
+            return out
+        }
+
+        // Maps / YouTube / Google quick search
+        val ytMatch = Regex("(?:youtube\\s+(?:par|per|pe|on)?\\s*(.+?)(?:\\s+(?:chalao|play|search|dikhao))?$|play\\s+(.+?)\\s+on\\s+youtube)").find(lower)
+        if (ytMatch != null && lower.contains("youtube")) {
+            val q = (ytMatch.groupValues[1].ifEmpty { ytMatch.groupValues[2] }).trim()
+            if (q.isNotEmpty() && !listOf("open", "kholo", "chalaao", "per jao", "par jao").contains(q)) {
+                val uri = Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(q))
+                context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                out.put(JSONObject().put("name", "done").put("text", "Searching YouTube"))
+                return out
+            }
+        }
+
+        val mapMatch = Regex("^(.+?)\\s+(?:ka rasta|directions|navigation|navigate)").find(lower)
+            ?: Regex("^navigate\\s+to\\s+(.+)$").find(lower)
+        if (mapMatch != null) {
+            val place = mapMatch.groupValues[1].trim()
+            val uri = Uri.parse("google.navigation:q=" + Uri.encode(place))
+            runCatching {
+                context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }.onFailure {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://maps.google.com/?q=" + Uri.encode(place)))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+            out.put(JSONObject().put("name", "done").put("text", "Opening maps"))
+            return out
+        }
+
+        val googleMatch = Regex("^(?:google\\s+(?:par|per|pe)?\\s*|search\\s+)(.+?)(?:\\s+search(?:\\s+karo)?)?$").find(lower)
+        if (googleMatch != null && (lower.contains("google") || lower.startsWith("search "))) {
+            val q = googleMatch.groupValues[1].trim()
+            if (q.isNotEmpty()) {
+                val uri = Uri.parse("https://www.google.com/search?q=" + Uri.encode(q))
+                context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                out.put(JSONObject().put("name", "done").put("text", "Searching Google"))
                 return out
             }
         }
@@ -173,6 +328,31 @@ internal object LocalAgent {
         return out
     }
 
+    private fun parseTimerSeconds(lower: String): Int {
+        val m = Regex("(\\d+)\\s*(hour|hr|ghanta|minute|min|second|sec)").find(lower) ?: return 0
+        val n = m.groupValues[1].toIntOrNull() ?: return 0
+        return when {
+            m.groupValues[2].startsWith("h") || m.groupValues[2].startsWith("g") -> n * 3600
+            m.groupValues[2].startsWith("m") -> n * 60
+            else -> n
+        }
+    }
+
+    private fun evalMath(lower: String): String? {
+        val m = Regex("(\\d+(?:\\.\\d+)?)\\s*(\\+|\\-|\\*|x|into|times|/|by|plus|minus)\\s*(\\d+(?:\\.\\d+)?)").find(lower)
+            ?: return null
+        val a = m.groupValues[1].toDoubleOrNull() ?: return null
+        val b = m.groupValues[3].toDoubleOrNull() ?: return null
+        val res = when (m.groupValues[2]) {
+            "+", "plus" -> a + b
+            "-", "minus" -> a - b
+            "*", "x", "into", "times" -> a * b
+            "/", "by" -> if (b != 0.0) a / b else return null
+            else -> return null
+        }
+        return if (res % 1.0 == 0.0) res.toLong().toString() else String.format(Locale.US, "%.2f", res)
+    }
+
     fun launchApp(context: Context, query: String): Boolean {
         val pm = context.packageManager
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
@@ -212,17 +392,6 @@ internal object LocalAgent {
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(launch)
         return true
-    }
-
-    fun tryInstant(context: Context, rawTask: String, screenW: Int, screenH: Int): JSONArray? {
-        val lower = rawTask.trim().lowercase()
-        val isSimple = lower.contains("flashlight") || lower.contains("torch") ||
-            lower.contains("volume") || lower.contains("mute") || lower.contains("unmute") ||
-            lower.contains("next song") || lower.contains("previous song") ||
-            lower in listOf("back", "go back", "peeche", "piche", "home", "go home", "ghar", "scroll down", "scroll up", "pause", "pause music", "play music")
-        if (!isSimple) return null
-        val res = handleSingle(context, lower, rawTask, screenW, screenH)
-        return if (res.length() > 0) res else null
     }
 
     private fun setTorch(context: Context, on: Boolean): Boolean = runCatching {
