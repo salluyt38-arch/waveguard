@@ -16,12 +16,23 @@ internal object LocalAgent {
         doneSteps.clear()
     }
 
+    fun listInstalledAppNames(context: Context): String {
+        val pm = context.packageManager
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        return pm.queryIntentActivities(intent, PackageManager.MATCH_ALL)
+            .map { it.loadLabel(pm).toString().trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .sorted()
+            .take(80)
+            .joinToString(", ")
+    }
+
     fun nextActions(context: Context, rawTask: String, screenW: Int, screenH: Int): JSONArray {
         val task = rawTask.trim()
         val lower = task.lowercase()
         val out = JSONArray()
 
-        // Split compound requests like "open youtube and scroll down"
         val parts = lower.split(Regex("\\s+(?:and|then|aur|phir)\\s+"))
         for (part in parts) {
             if (part in doneSteps) continue
@@ -66,7 +77,6 @@ internal object LocalAgent {
             }
         }
 
-        // Open / launch app
         val openMatch = Regex("^(?:open|launch|start|chalaao|kholo)\\s+(.+)$").find(lower)
             ?: Regex("^(.+?)\\s+(?:kholo|open|chalaao)$").find(lower)
         if (openMatch != null) {
@@ -75,21 +85,18 @@ internal object LocalAgent {
                 out.put(JSONObject().put("name", "wait").put("ms", 900))
                 return out
             }
-            // Fallback: maybe it's a button/icon on the current screen
             findNodeCenter(target, w, h)?.let { (x, y) ->
                 out.put(JSONObject().put("name", "click").put("x", x).put("y", y))
                 return out
             }
         }
 
-        // Type text
         val typeMatch = Regex("^(?:type|write|enter|likho)\\s+(.+)$", RegexOption.IGNORE_CASE).find(original.trim())
         if (typeMatch != null) {
             out.put(JSONObject().put("name", "type").put("text", typeMatch.groupValues[1].trim()))
             return out
         }
 
-        // Tap / click visible UI element
         val tapMatch = Regex("^(?:tap|click|press|select|hit|dabaao)\\s+(?:on\\s+)?(.+)$").find(lower)
         val query = tapMatch?.groupValues?.get(1)?.trim() ?: lower
         findNodeCenter(query, w, h)?.let { (x, y) ->
@@ -97,23 +104,31 @@ internal object LocalAgent {
             return out
         }
 
-        // Last resort: try launching as an app name directly
         if (launchApp(context, lower)) {
             out.put(JSONObject().put("name", "wait").put("ms", 900))
         }
         return out
     }
 
-    private fun launchApp(context: Context, query: String): Boolean {
+    fun launchApp(context: Context, query: String): Boolean {
         val pm = context.packageManager
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val apps = pm.queryIntentActivities(intent, PackageManager.MATCH_ALL)
         val q = query.lowercase().replace(Regex("[^a-z0-9]"), "")
         if (q.isEmpty()) return false
+        val aliases = mapOf(
+            "yt" to "youtube", "wa" to "whatsapp", "fb" to "facebook",
+            "ig" to "instagram", "insta" to "instagram", "cam" to "camera",
+            "photo" to "camera", "setting" to "settings", "msg" to "messages",
+            "call" to "phone", "dialer" to "phone", "playstore" to "playstore"
+        )
+        val expanded = aliases[q] ?: q
         val match = apps.firstOrNull {
-            it.loadLabel(pm).toString().lowercase().replace(Regex("[^a-z0-9]"), "") == q
+            it.loadLabel(pm).toString().lowercase().replace(Regex("[^a-z0-9]"), "") == expanded
         } ?: apps.firstOrNull {
-            it.loadLabel(pm).toString().lowercase().replace(Regex("[^a-z0-9]"), "").contains(q)
+            it.loadLabel(pm).toString().lowercase().replace(Regex("[^a-z0-9]"), "").contains(expanded)
+        } ?: apps.firstOrNull {
+            it.activityInfo.packageName.lowercase().contains(expanded)
         } ?: return false
         val launch = pm.getLaunchIntentForPackage(match.activityInfo.packageName) ?: return false
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -130,9 +145,11 @@ internal object LocalAgent {
         var bestScore = Int.MAX_VALUE
 
         fun walk(node: AccessibilityNodeInfo?, depth: Int) {
-            if (node == null || depth > 16) return
+            if (node == null || depth > 18) return
             if (node.isVisibleToUser) {
-                val text = (node.text ?: node.contentDescription)?.toString()?.trim()?.lowercase().orEmpty()
+                val resId = node.viewIdResourceName?.substringAfterLast('/')?.replace('_', ' ')?.lowercase().orEmpty()
+                val text = listOfNotNull(node.text, node.contentDescription, node.hintText, resId)
+                    .joinToString(" ").trim().lowercase()
                 if (text.isNotEmpty() && text.contains(q)) {
                     node.getBoundsInScreen(rect)
                     if (!rect.isEmpty) {

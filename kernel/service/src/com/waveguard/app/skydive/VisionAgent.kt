@@ -39,7 +39,7 @@ internal class VisionAgent(private val settings: VisionConfig.Settings) {
         return diff * 100 >= thumb.size
     }
 
-    fun nextActions(task: String, bitmap: Bitmap, changed: Boolean, uiTree: String = ""): JSONArray {
+    fun nextActions(task: String, bitmap: Bitmap, changed: Boolean, uiTree: String = "", apps: String = ""): JSONArray {
         val jpeg = ByteArrayOutputStream().use { out ->
             bitmap.compress(Bitmap.CompressFormat.JPEG, 80, out)
             Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
@@ -48,13 +48,14 @@ internal class VisionAgent(private val settings: VisionConfig.Settings) {
             "You are an Android UI automation agent. Return ONLY valid minified JSON with an actions array of objects.",
             "Example: {\"actions\":[{\"name\":\"click\",\"x\":500,\"y\":300}]}",
             "Coordinates are integers 0..1000 relative to image width and height.",
-            "Action objects: {\"name\":\"click\",\"x\":500,\"y\":300}, {\"name\":\"rightClick\",\"x\":500,\"y\":300}, {\"name\":\"doubleClick\",\"x\":500,\"y\":300}, {\"name\":\"drag\",\"x\":500,\"y\":700,\"x2\":500,\"y2\":300}, {\"name\":\"scroll\",\"dy\":400,\"dx\":0,\"x\":500,\"y\":500}, {\"name\":\"type\",\"text\":\"hi\"}, {\"name\":\"key\",\"key\":\"back\"}, {\"name\":\"wait\",\"ms\":800}, {\"name\":\"done\",\"text\":\"ok\"}.",
+            "Action objects: {\"name\":\"click\",\"x\":500,\"y\":300}, {\"name\":\"rightClick\",\"x\":500,\"y\":300}, {\"name\":\"doubleClick\",\"x\":500,\"y\":300}, {\"name\":\"drag\",\"x\":500,\"y\":700,\"x2\":500,\"y2\":300}, {\"name\":\"scroll\",\"dy\":400,\"dx\":0,\"x\":500,\"y\":500}, {\"name\":\"type\",\"text\":\"hi\"}, {\"name\":\"key\",\"key\":\"back\"}, {\"name\":\"launch\",\"app\":\"Camera\"}, {\"name\":\"wait\",\"ms\":800}, {\"name\":\"done\",\"text\":\"ok\"}.",
             "Allowed keys: back, spotlight, enter, home. Perform one UI step per turn. Emit done only when finished or blocked."
         ).joinToString("\n")
         val userText = buildString {
             append("Task: ").append(task)
             append("\nSize: ").append(bitmap.width).append('x').append(bitmap.height)
             append("\nChanged: ").append(changed)
+            if (apps.isNotBlank()) append("\nInstalled Apps: ").append(apps)
             if (uiTree.isNotBlank()) append("\nVisible UI Elements (0..1000 coords):\n").append(uiTree)
             if (history.isNotEmpty()) append("\nHistory:\n").append(history.joinToString("\n"))
         }

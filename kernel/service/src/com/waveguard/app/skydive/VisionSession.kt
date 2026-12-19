@@ -163,8 +163,9 @@ internal class VisionSession(
                     val bounds = owner.resources.displayMetrics
                     SkydiveWindows.instance?.dumpUiTree(bounds.widthPixels, bounds.heightPixels).orEmpty()
                 }.getOrDefault("")
+                val apps = LocalAgent.listInstalledAppNames(owner)
                 try {
-                    agent.nextActions(task, bitmap, changed, uiTree)
+                    agent.nextActions(task, bitmap, changed, uiTree, apps)
                 } finally {
                     bitmap.recycle()
                 }
@@ -230,6 +231,7 @@ internal class VisionSession(
             }
             "type" -> dispatchSync("type_text", JSONObject().put("text", a.optString("text")), epoch)
             "key" -> dispatchSync("press_key", JSONObject().put("key", a.optString("key")), epoch)
+            "launch" -> LocalAgent.launchApp(owner, a.optString("app"))
             else -> false
         }
     }
