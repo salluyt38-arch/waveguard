@@ -12,6 +12,7 @@ class VisionConfig(context: Context) {
         OPENAI("openai", "OpenAI", "https://api.openai.com/v1", "gpt-4o-mini"),
         DEEPSEEK("deepseek", "DeepSeek", "https://api.deepseek.com/v1", "deepseek-chat"),
         OPENROUTER("openrouter", "OpenRouter", "https://openrouter.ai/api/v1", "google/gemma-4-31b-it:free"),
+        HUGGINGFACE("huggingface", "Hugging Face (hf_...)", "https://router.huggingface.co/v1", "Qwen/Qwen2.5-VL-7B-Instruct"),
         GROQ("groq", "Groq", "https://api.groq.com/openai/v1", "meta-llama/llama-4-scout-17b-16e-instruct"),
         ANTHROPIC("anthropic", "Anthropic Claude", "https://api.anthropic.com/v1", "claude-sonnet-4-5"),
         CUSTOM("custom", "Custom OpenAI-Compatible", "", ""),
@@ -59,6 +60,7 @@ class VisionConfig(context: Context) {
             val k = apiKey.trim()
             return when {
                 k.startsWith("AIza") -> Provider.GEMINI
+                k.startsWith("hf_") -> Provider.HUGGINGFACE
                 k.startsWith("xai-") -> Provider.GROK
                 k.startsWith("sk-or-") -> Provider.OPENROUTER
                 k.startsWith("gsk_") -> Provider.GROQ

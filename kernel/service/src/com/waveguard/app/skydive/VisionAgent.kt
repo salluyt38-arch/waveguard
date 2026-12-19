@@ -156,6 +156,30 @@ internal class VisionAgent(private val settings: VisionConfig.Settings) {
     private fun callOpenAiWithFallback(active: Provider, system: String, userText: String, jpegBase64: String): String {
         val base = settings.baseUrl.ifBlank { active.defaultUrl }.trimEnd('/')
         val model = resolvedModel ?: settings.model.ifBlank { active.defaultModel }
+        if (active == Provider.HUGGINGFACE) {
+            val candidates = listOf(
+                model,
+                "Qwen/Qwen2.5-VL-7B-Instruct",
+                "Qwen/Qwen2.5-VL-32B-Instruct",
+                "meta-llama/Llama-3.2-11B-Vision-Instruct"
+            ).distinct()
+            var lastError: Exception? = null
+            for (m in candidates) {
+                try {
+                    val out = callOpenAi(base, m, system, userText, jpegBase64)
+                    resolvedModel = m
+                    return out
+                } catch (e: Exception) {
+                    lastError = e
+                    val msg = e.message.orEmpty()
+                    if (!msg.contains("HTTP 400") && !msg.contains("HTTP 404") &&
+                        !msg.contains("HTTP 429") && !msg.contains("HTTP 502") && !msg.contains("HTTP 503")) {
+                        throw e
+                    }
+                }
+            }
+            throw lastError ?: error("Hugging Face vision models unavailable")
+        }
         if (active == Provider.OPENROUTER) {
             val candidates = listOf(
                 model,
