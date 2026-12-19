@@ -10,7 +10,7 @@ class VisionConfig(context: Context) {
         GROK("grok", "xAI Grok", "https://api.x.ai/v1", "grok-2-vision-1212"),
         OPENAI("openai", "OpenAI", "https://api.openai.com/v1", "gpt-4o-mini"),
         DEEPSEEK("deepseek", "DeepSeek", "https://api.deepseek.com/v1", "deepseek-chat"),
-        OPENROUTER("openrouter", "OpenRouter", "https://openrouter.ai/api/v1", "google/gemini-2.5-flash"),
+        OPENROUTER("openrouter", "OpenRouter", "https://openrouter.ai/api/v1", "openrouter/free"),
         GROQ("groq", "Groq", "https://api.groq.com/openai/v1", "meta-llama/llama-4-scout-17b-16e-instruct"),
         ANTHROPIC("anthropic", "Anthropic Claude", "https://api.anthropic.com/v1", "claude-sonnet-4-5"),
         CUSTOM("custom", "Custom OpenAI-Compatible", "", ""),
@@ -23,7 +23,7 @@ class VisionConfig(context: Context) {
     val configured: Boolean get() = prefs.contains("provider") && !prefs.getString("apiKey", "").isNullOrBlank()
 
     fun save(provider: Provider, apiKey: String, baseUrl: String, model: String) {
-        val cleanKey = apiKey.replace(Regex("\\s+"), "")
+        val cleanKey = apiKey.trim().removePrefix("Bearer ").removePrefix("bearer ").replace(Regex("\\s+"), "")
         val resolved = if (provider == Provider.AUTO) detectProvider(cleanKey) else provider
         prefs.edit()
             .putString("provider", provider.id)
