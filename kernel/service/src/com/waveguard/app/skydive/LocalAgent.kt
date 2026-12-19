@@ -78,14 +78,21 @@ internal object LocalAgent {
         }
 
         val openMatch = Regex("^(?:open|launch|start|chalaao|kholo)\\s+(.+)$").find(lower)
-            ?: Regex("^(.+?)\\s+(?:kholo|open|chalaao)$").find(lower)
+            ?: Regex("^(.+?)\\s+(?:kholo|open|chalaao|per jao|par jao|pe jao|me jao|mein jao|jao|lagao|dikhao)$").find(lower)
         if (openMatch != null) {
-            val target = openMatch.groupValues[1].replace(Regex("\\b(?:the|my|app|please)\\b"), "").trim()
+            val target = openMatch.groupValues[1].replace(Regex("\\b(?:the|my|app|please|bhai)\\b"), "").trim()
             if (launchApp(context, target)) {
                 out.put(JSONObject().put("name", "wait").put("ms", 900))
                 return out
             }
             findNodeCenter(target, w, h)?.let { (x, y) ->
+                out.put(JSONObject().put("name", "click").put("x", x).put("y", y))
+                return out
+            }
+        }
+
+        if (lower.contains("photo") || lower.contains("capture") || lower.contains("selfie") || lower.contains("shutter")) {
+            findNodeCenter("shutter", w, h)?.let { (x, y) ->
                 out.put(JSONObject().put("name", "click").put("x", x).put("y", y))
                 return out
             }
@@ -104,7 +111,7 @@ internal object LocalAgent {
             return out
         }
 
-        if (launchApp(context, lower)) {
+        if (launchApp(context, lower) || launchMentionedApp(context, lower)) {
             out.put(JSONObject().put("name", "wait").put("ms", 900))
         }
         return out
@@ -129,6 +136,21 @@ internal object LocalAgent {
             it.loadLabel(pm).toString().lowercase().replace(Regex("[^a-z0-9]"), "").contains(expanded)
         } ?: apps.firstOrNull {
             it.activityInfo.packageName.lowercase().contains(expanded)
+        } ?: return false
+        val launch = pm.getLaunchIntentForPackage(match.activityInfo.packageName) ?: return false
+        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(launch)
+        return true
+    }
+
+    private fun launchMentionedApp(context: Context, sentence: String): Boolean {
+        val pm = context.packageManager
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val words = sentence.lowercase().split(Regex("[^a-z0-9]+")).filter { it.length >= 3 }.toSet()
+        if (words.isEmpty()) return false
+        val match = pm.queryIntentActivities(intent, PackageManager.MATCH_ALL).firstOrNull { info ->
+            val label = info.loadLabel(pm).toString().lowercase().replace(Regex("[^a-z0-9]"), "")
+            label.length >= 3 && words.any { label == it || label.contains(it) }
         } ?: return false
         val launch = pm.getLaunchIntentForPackage(match.activityInfo.packageName) ?: return false
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
