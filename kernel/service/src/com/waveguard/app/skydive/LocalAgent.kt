@@ -32,7 +32,8 @@ internal object LocalAgent {
                 return out
             }
         }
-        out.put(JSONObject().put("name", "done").put("text", "Done"))
+        val msg = if (doneSteps.isEmpty()) "Not found: $task" else "Done"
+        out.put(JSONObject().put("name", "done").put("text", msg))
         return out
     }
 
@@ -69,7 +70,7 @@ internal object LocalAgent {
         val openMatch = Regex("^(?:open|launch|start|chalaao|kholo)\\s+(.+)$").find(lower)
             ?: Regex("^(.+?)\\s+(?:kholo|open|chalaao)$").find(lower)
         if (openMatch != null) {
-            val target = openMatch.groupValues[1].trim()
+            val target = openMatch.groupValues[1].replace(Regex("\\b(?:the|my|app|please)\\b"), "").trim()
             if (launchApp(context, target)) {
                 out.put(JSONObject().put("name", "wait").put("ms", 900))
                 return out
