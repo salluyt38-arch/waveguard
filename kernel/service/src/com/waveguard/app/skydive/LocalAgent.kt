@@ -1,5 +1,6 @@
 package com.waveguard.app.skydive
 
+import android.Manifest
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -11,6 +12,7 @@ import android.media.AudioManager
 import android.net.Uri
 import android.os.BatteryManager
 import android.provider.AlarmClock
+import android.provider.ContactsContract
 import android.provider.Settings
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -187,20 +189,50 @@ internal object LocalAgent {
                 out.put(JSONObject().put("name", "done").put("text", "Normal ringer mode"))
                 return out
             }
-            lower.contains("next song") || lower.contains("next track") || lower.contains("agla gaana") -> {
+            lower.contains("next song") || lower.contains("next track") || lower.contains("agla gaana") || lower.contains("agla gana") -> {
                 mediaKey(context, KeyEvent.KEYCODE_MEDIA_NEXT)
                 out.put(JSONObject().put("name", "done").put("text", "Next track"))
                 return out
             }
-            lower.contains("previous song") || lower.contains("pichla gaana") -> {
+            lower.contains("previous song") || lower.contains("pichla gaana") || lower.contains("pichla gana") -> {
                 mediaKey(context, KeyEvent.KEYCODE_MEDIA_PREVIOUS)
                 out.put(JSONObject().put("name", "done").put("text", "Previous track"))
                 return out
             }
-            lower == "pause" || lower == "pause music" || lower == "play music" || lower == "play pause" -> {
-                mediaKey(context, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
-                out.put(JSONObject().put("name", "done").put("text", "Toggled playback"))
+            lower.contains("pause") || lower.contains("rok") -> {
+                mediaKey(context, KeyEvent.KEYCODE_MEDIA_PAUSE)
+                out.put(JSONObject().put("name", "done").put("text", "Paused"))
                 return out
+            }
+            (lower.contains("gana") || lower.contains("gaana") || lower.contains("song") || lower.contains("music")) &&
+                (lower.contains("play") || lower.contains("bajao") || lower.contains("chalao") || lower.contains("chala") || lower.contains("lagao") || lower.contains("sunao")) -> {
+                val cleaned = lower.replace(Regex("\\b(?:gana|gaana|song|music|play|bajao|chalao|chala|lagao|sunao|karo|ek|koi|ka|ki|ke|mere|liye)\\b"), " ")
+                    .replace(Regex("\\s+"), " ").trim()
+                if (cleaned.isEmpty()) {
+                    mediaKey(context, KeyEvent.KEYCODE_MEDIA_PLAY)
+                    out.put(JSONObject().put("name", "done").put("text", "Playing music"))
+                } else {
+                    val uri = Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(cleaned))
+                    context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    out.put(JSONObject().put("name", "done").put("text", "Playing $cleaned"))
+                }
+                return out
+            }
+            (lower.contains("whatsapp") || lower.contains("message") || lower.contains("msg")) &&
+                (lower.contains("bhejo") || lower.contains("send") || lower.contains("likho") || lower.contains("karo")) -> {
+                val msgMatch = Regex("(?:^|\\s)([a-z0-9]+)\\s+(?:ko|to)\\s+(.+?)\\s+(?:bhejo|send|likho|karo)$").find(lower)
+                if (msgMatch != null) {
+                    val who = msgMatch.groupValues[1].trim()
+                    val text = msgMatch.groupValues[2].trim()
+                    val number = lookupContactNumber(context, who)
+                    if (number != null) {
+                        val digits = number.replace(Regex("[^0-9+]"), "")
+                        val uri = Uri.parse("https://wa.me/$digits?text=" + Uri.encode(text))
+                        context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        out.put(JSONObject().put("name", "done").put("text", "WhatsApp ready for $who"))
+                        return out
+                    }
+                }
             }
             lower.contains("paste") -> {
                 val clip = context.getSystemService(ClipboardManager::class.java)?.primaryClip
@@ -239,13 +271,24 @@ internal object LocalAgent {
                     return out
                 }
             }
-            lower.startsWith("call ") -> {
-                val digits = lower.removePrefix("call ").replace(Regex("[^0-9+]"), "")
+            lower.contains("call") || lower.contains("phone lagao") || lower.contains("call lagao") -> {
+                val digits = lower.replace(Regex("[^0-9+]"), "")
                 if (digits.length >= 3) {
                     context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$digits"))
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     out.put(JSONObject().put("name", "done").put("text", "Opening dialer"))
                     return out
+                }
+                val who = lower.replace(Regex("\\b(?:call|phone|lagao|lgao|karo|milaao|milao|ko|par|per|pe|please)\\b"), " ")
+                    .replace(Regex("\\s+"), " ").trim()
+                if (who.isNotEmpty()) {
+                    val number = lookupContactNumber(context, who)
+                    if (number != null) {
+                        context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(number)))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        out.put(JSONObject().put("name", "done").put("text", "Dialing $who"))
+                        return out
+                    }
                 }
             }
             lower in listOf("back", "go back", "peeche", "piche", "wapas") -> {
@@ -353,8 +396,44 @@ internal object LocalAgent {
 
         if (launchApp(context, lower) || launchMentionedApp(context, lower)) {
             out.put(JSONObject().put("name", "wait").put("ms", 900))
+            return out
+        }
+        // Broken-word fallback: try matching any meaningful word (len >= 3) against visible buttons on screen
+        val words = lower.split(Regex("[^a-z0-9]+")).filter {
+            it.length >= 3 && it !in setOf("per", "par", "karo", "kholo", "jao", "the", "and", "for", "bhai", "please")
+        }
+        for (word in words) {
+            findNodeCenter(word, w, h)?.let { (x, y) ->
+                out.put(JSONObject().put("name", "click").put("x", x).put("y", y))
+                return out
+            }
         }
         return out
+    }
+
+    private fun lookupContactNumber(context: Context, nameQuery: String): String? {
+        if (context.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return null
+        val q = nameQuery.lowercase().trim()
+        if (q.isEmpty()) return null
+        return runCatching {
+            context.contentResolver.query(
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                arrayOf(
+                    ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                    ContactsContract.CommonDataKinds.Phone.NUMBER
+                ),
+                null, null, null
+            )?.use { cursor ->
+                var partial: String? = null
+                while (cursor.moveToNext()) {
+                    val name = cursor.getString(0)?.lowercase()?.trim() ?: continue
+                    val num = cursor.getString(1)?.trim() ?: continue
+                    if (name == q) return num
+                    if (partial == null && (name.contains(q) || q.contains(name))) partial = num
+                }
+                partial
+            }
+        }.getOrNull()
     }
 
     private fun parseTimerSeconds(lower: String): Int {

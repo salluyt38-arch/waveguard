@@ -514,8 +514,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun requestVoicePermissions() {
+        val needed = mutableListOf<String>()
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
-            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), MICROPHONE)
+            needed.add(Manifest.permission.RECORD_AUDIO)
+        if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED)
+            needed.add(Manifest.permission.READ_CONTACTS)
+        if (needed.isNotEmpty()) requestPermissions(needed.toTypedArray(), MICROPHONE)
         else share()
     }
 
@@ -532,7 +536,7 @@ class MainActivity : ComponentActivity() {
     override fun onRequestPermissionsResult(code: Int, names: Array<String>, grants: IntArray) {
         super.onRequestPermissionsResult(code, names, grants)
         if (code != MICROPHONE || !pendingStart) return
-        if (grants.firstOrNull() == PackageManager.PERMISSION_GRANTED) share()
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) share()
         else {
             pendingStart = false
             message = "Allow microphone access to start a voice session."
