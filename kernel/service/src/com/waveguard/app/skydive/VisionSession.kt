@@ -88,7 +88,7 @@ internal class VisionSession(
                 while (!closed) {
                     val wasMusicPlaying = am?.isMusicActive == true
                     if (!armed && wasMusicPlaying) {
-                        if (!waitForSpeech()) break
+                        if (!waitForSpeech(highThreshold = true)) break
                     }
                     val heard = listenForCommand()
                     if (closed) break
@@ -96,6 +96,7 @@ internal class VisionSession(
                         if (wasMusicPlaying && am?.isMusicActive == false) {
                             am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY))
                             am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY))
+                            delay(1500)
                         }
                         delay(200)
                         continue
@@ -106,6 +107,7 @@ internal class VisionSession(
                         if (wasMusicPlaying && am?.isMusicActive == false) {
                             am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY))
                             am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY))
+                            delay(1500)
                         }
                         continue
                     }
@@ -138,7 +140,7 @@ internal class VisionSession(
     }
 
     @Suppress("MissingPermission")
-    private suspend fun waitForSpeech(): Boolean {
+    private suspend fun waitForSpeech(highThreshold: Boolean = false): Boolean {
         val sampleRate = 16000
         val minBuf = AudioRecord.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
             .coerceAtLeast(3200)
@@ -152,6 +154,9 @@ internal class VisionSession(
             rec.release()
             return true
         }
+        val threshold = if (highThreshold) 7000 else 1800
+        val neededHits = if (highThreshold) 3 else 1
+        var hits = 0
         val buf = ShortArray(1600)
         try {
             rec.startRecording()
@@ -163,7 +168,11 @@ internal class VisionSession(
                         val v = kotlin.math.abs(buf[i].toInt())
                         if (v > peak) peak = v
                     }
-                    if (peak > 1500) return true
+                    if (peak > threshold) {
+                        if (++hits >= neededHits) return true
+                    } else {
+                        hits = 0
+                    }
                 }
                 delay(40)
             }
@@ -221,7 +230,7 @@ internal class VisionSession(
     private suspend fun runLoop(task: String) {
         LocalAgent.reset()
         var step = 0
-        while (!closed && step < 40) {
+        while (!closed && step < 120) {
             step++
             interrupted = false
             val bitmap = captureFrame()
@@ -276,12 +285,27 @@ internal class VisionSession(
                     delay(action.optLong("ms", 800).coerceIn(50, 3000))
                     continue
                 }
+                val confirmMsg = action.optString("confirm").trim()
+                if (confirmMsg.isNotEmpty() && !askFinancialPermission(confirmMsg, epoch)) {
+                    dispatchSync("skydive_label", JSONObject().put("text", "Cancelled"), epoch)
+                    speak("Cancelled")
+                    return
+                }
                 val ok = executeAction(name, action, w, h, epoch)
                 agent.recordAction("$name -> ${if (ok) "ok" else "blocked"}")
-                delay(350)
+                delay(if (name == "click") 700 else 350)
             }
             delay(300)
         }
+    }
+
+    private suspend fun askFinancialPermission(desc: String, epoch: Long): Boolean {
+        val prompt = "Confirm: $desc? Say Yes or No"
+        dispatchSync("skydive_label", JSONObject().put("text", prompt), epoch)
+        speak(prompt)
+        delay(1800)
+        val reply = listenForCommand()?.lowercase().orEmpty()
+        return Regex("\\b(?:yes|yeah|yep|haan|ha|karo|confirm|ok|okay|pay|send)\\b").containsMatchIn(reply)
     }
 
     private fun parseShorthandAction(raw: String): JSONObject? {
@@ -323,6 +347,13 @@ internal class VisionSession(
             "type" -> dispatchSync("type_text", JSONObject().put("text", a.optString("text")), epoch)
             "key" -> dispatchSync("press_key", JSONObject().put("key", a.optString("key")), epoch)
             "launch" -> LocalAgent.launchApp(owner, a.optString("app"))
+            "open_url" -> runCatching {
+                val raw = a.optString("url").trim()
+                val full = if (raw.startsWith("http")) raw else "https://$raw"
+                owner.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(full))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                true
+            }.getOrDefault(false)
             else -> false
         }
     }

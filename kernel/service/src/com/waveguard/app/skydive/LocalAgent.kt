@@ -360,6 +360,15 @@ internal object LocalAgent {
             }
         }
 
+        val urlMatch = Regex("\\b([a-z0-9-]+\\.(?:com|in|org|net|io|ai|co|gov|edu)(?:/[^\\s]*)?)\\b").find(lower)
+        if (urlMatch != null) {
+            val rawUrl = urlMatch.groupValues[1]
+            val fullUrl = if (rawUrl.startsWith("http")) rawUrl else "https://$rawUrl"
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(fullUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            out.put(JSONObject().put("name", "wait").put("ms", 1200))
+            return out
+        }
+
         val openMatch = Regex("^(?:open|launch|start|chalaao|kholo)\\s+(.+)$").find(lower)
             ?: Regex("^(.+?)\\s+(?:kholo|open|chalaao|per jao|par jao|pe jao|me jao|mein jao|jao|lagao|dikhao)$").find(lower)
         if (openMatch != null) {
