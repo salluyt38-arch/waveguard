@@ -5,7 +5,8 @@ import android.content.SharedPreferences
 
 class VisionConfig(context: Context) {
     enum class Provider(val id: String, val label: String, val defaultUrl: String, val defaultModel: String) {
-        AUTO("auto", "Auto-Detect (Just paste API Key)", "", ""),
+        LOCAL("local", "Free Built-in (No API Key)", "", "on-device"),
+        AUTO("auto", "Auto-Detect (Paste API Key)", "", ""),
         GEMINI("gemini", "Google Gemini", "https://generativelanguage.googleapis.com/v1beta", "gemini-3.5-flash"),
         GROK("grok", "xAI Grok", "https://api.x.ai/v1", "grok-2-vision-1212"),
         OPENAI("openai", "OpenAI", "https://api.openai.com/v1", "gpt-4o-mini"),
@@ -20,13 +21,16 @@ class VisionConfig(context: Context) {
 
     private val prefs: SharedPreferences = context.getSharedPreferences("waveguard_vision", Context.MODE_PRIVATE)
 
-    val configured: Boolean get() = prefs.contains("provider") && !prefs.getString("apiKey", "").isNullOrBlank()
+    val configured: Boolean
+        get() = prefs.getString("provider", null) == Provider.LOCAL.id ||
+            (prefs.contains("provider") && !prefs.getString("apiKey", "").isNullOrBlank())
 
     fun save(provider: Provider, apiKey: String, baseUrl: String, model: String) {
         val cleanKey = apiKey.trim().removePrefix("Bearer ").removePrefix("bearer ").replace(Regex("\\s+"), "")
-        val resolved = if (provider == Provider.AUTO) detectProvider(cleanKey) else provider
+        val effectiveProvider = if (provider == Provider.AUTO && cleanKey.isEmpty()) Provider.LOCAL else provider
+        val resolved = if (effectiveProvider == Provider.AUTO) detectProvider(cleanKey) else effectiveProvider
         prefs.edit()
-            .putString("provider", provider.id)
+            .putString("provider", effectiveProvider.id)
             .putString("apiKey", cleanKey)
             .putString("baseUrl", baseUrl.trim().ifEmpty { resolved.defaultUrl }.trimEnd('/'))
             .putString("model", model.trim().ifEmpty { resolved.defaultModel })

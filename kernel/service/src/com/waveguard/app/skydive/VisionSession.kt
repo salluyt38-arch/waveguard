@@ -101,6 +101,7 @@ internal class VisionSession(
     }
 
     private suspend fun runLoop(task: String) {
+        LocalAgent.reset()
         var step = 0
         while (!closed && step < 40) {
             step++
@@ -119,15 +120,20 @@ internal class VisionSession(
                 continue
             }
             main.post { if (!closed) owner.frame(epoch, System.currentTimeMillis(), w, h) }
-            val changed = agent.screenChanged(bitmap)
-            val uiTree = runCatching {
-                val bounds = owner.resources.displayMetrics
-                SkydiveWindows.instance?.dumpUiTree(bounds.widthPixels, bounds.heightPixels).orEmpty()
-            }.getOrDefault("")
-            val actions = try {
-                agent.nextActions(task, bitmap, changed, uiTree)
-            } finally {
+            val actions = if (settings.provider == VisionConfig.Provider.LOCAL) {
                 bitmap.recycle()
+                LocalAgent.nextActions(owner, task, w, h)
+            } else {
+                val changed = agent.screenChanged(bitmap)
+                val uiTree = runCatching {
+                    val bounds = owner.resources.displayMetrics
+                    SkydiveWindows.instance?.dumpUiTree(bounds.widthPixels, bounds.heightPixels).orEmpty()
+                }.getOrDefault("")
+                try {
+                    agent.nextActions(task, bitmap, changed, uiTree)
+                } finally {
+                    bitmap.recycle()
+                }
             }
             if (closed || interrupted) continue
             for (i in 0 until actions.length()) {

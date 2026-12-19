@@ -277,7 +277,7 @@ class MainActivity : ComponentActivity() {
         val spinner = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
                 providers.map { it.label })
-            val idx = providers.indexOf(current?.provider ?: VisionConfig.Provider.AUTO)
+            val idx = providers.indexOf(current?.provider ?: VisionConfig.Provider.LOCAL)
             setSelection(idx.coerceAtLeast(0))
         }
         val keyInput = EditText(this).apply {
@@ -314,8 +314,8 @@ class MainActivity : ComponentActivity() {
             .setPositiveButton("Save") { _, _ ->
                 val p = providers[spinner.selectedItemPosition]
                 val key = keyInput.text.toString().trim()
-                if (key.isEmpty()) {
-                    Toast.makeText(this, "API Key is required", Toast.LENGTH_SHORT).show()
+                if (key.isEmpty() && p != VisionConfig.Provider.LOCAL) {
+                    Toast.makeText(this, "API Key required (or choose Free Built-in)", Toast.LENGTH_SHORT).show()
                     return@setPositiveButton
                 }
                 vision.save(p, key, urlInput.text.toString(), modelInput.text.toString())
