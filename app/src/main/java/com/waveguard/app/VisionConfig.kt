@@ -2,12 +2,18 @@ package com.waveguard.app
 
 import android.content.Context
 import android.content.SharedPreferences
-import org.json.JSONObject
 
 class VisionConfig(context: Context) {
-    enum class Provider(val id: String, val defaultUrl: String, val defaultModel: String) {
-        GEMINI("gemini", "https://generativelanguage.googleapis.com/v1beta", "gemini-3.5-flash"),
-        OPENAI("openai", "https://api.openai.com/v1", "gpt-4o-mini"),
+    enum class Provider(val id: String, val label: String, val defaultUrl: String, val defaultModel: String) {
+        AUTO("auto", "Auto-Detect (Just paste API Key)", "", ""),
+        GEMINI("gemini", "Google Gemini", "https://generativelanguage.googleapis.com/v1beta", "gemini-3.5-flash"),
+        GROK("grok", "xAI Grok", "https://api.x.ai/v1", "grok-2-vision-1212"),
+        OPENAI("openai", "OpenAI", "https://api.openai.com/v1", "gpt-4o-mini"),
+        DEEPSEEK("deepseek", "DeepSeek", "https://api.deepseek.com/v1", "deepseek-chat"),
+        OPENROUTER("openrouter", "OpenRouter", "https://openrouter.ai/api/v1", "google/gemini-2.5-flash"),
+        GROQ("groq", "Groq", "https://api.groq.com/openai/v1", "meta-llama/llama-4-scout-17b-16e-instruct"),
+        ANTHROPIC("anthropic", "Anthropic Claude", "https://api.anthropic.com/v1", "claude-sonnet-4-5"),
+        CUSTOM("custom", "Custom OpenAI-Compatible", "", ""),
     }
 
     data class Settings(val provider: Provider, val apiKey: String, val baseUrl: String, val model: String)
@@ -17,26 +23,47 @@ class VisionConfig(context: Context) {
     val configured: Boolean get() = prefs.contains("provider") && !prefs.getString("apiKey", "").isNullOrBlank()
 
     fun save(provider: Provider, apiKey: String, baseUrl: String, model: String) {
+        val cleanKey = apiKey.replace(Regex("\\s+"), "")
+        val resolved = if (provider == Provider.AUTO) detectProvider(cleanKey) else provider
         prefs.edit()
             .putString("provider", provider.id)
-            .putString("apiKey", apiKey.replace(Regex("\\s+"), ""))
-            .putString("baseUrl", baseUrl.trim().ifEmpty { provider.defaultUrl }.trimEnd('/'))
-            .putString("model", model.trim().ifEmpty { provider.defaultModel })
+            .putString("apiKey", cleanKey)
+            .putString("baseUrl", baseUrl.trim().ifEmpty { resolved.defaultUrl }.trimEnd('/'))
+            .putString("model", model.trim().ifEmpty { resolved.defaultModel })
             .apply()
     }
 
     fun load(): Settings? {
         if (!configured) return null
-        val p = Provider.entries.firstOrNull { it.id == prefs.getString("provider", null) } ?: Provider.GEMINI
+        val saved = Provider.entries.firstOrNull { it.id == prefs.getString("provider", null) } ?: Provider.AUTO
+        val key = prefs.getString("apiKey", "") ?: ""
+        val effective = if (saved == Provider.AUTO) detectProvider(key) else saved
         return Settings(
-            provider = p,
-            apiKey = prefs.getString("apiKey", "") ?: "",
-            baseUrl = prefs.getString("baseUrl", p.defaultUrl) ?: p.defaultUrl,
-            model = prefs.getString("model", p.defaultModel) ?: p.defaultModel
+            provider = saved,
+            apiKey = key,
+            baseUrl = prefs.getString("baseUrl", "").orEmpty().ifBlank { effective.defaultUrl },
+            model = prefs.getString("model", "").orEmpty().ifBlank { effective.defaultModel }
         )
     }
 
     fun clear() {
         prefs.edit().clear().apply()
+    }
+
+    companion object {
+        fun detectProvider(apiKey: String): Provider {
+            val k = apiKey.trim()
+            return when {
+                k.startsWith("AIza") -> Provider.GEMINI
+                k.startsWith("xai-") -> Provider.GROK
+                k.startsWith("sk-or-") -> Provider.OPENROUTER
+                k.startsWith("gsk_") -> Provider.GROQ
+                k.startsWith("sk-ant-") -> Provider.ANTHROPIC
+                k.startsWith("sk-proj-") || k.startsWith("sk-svcacct-") -> Provider.OPENAI
+                k.startsWith("sk-") && k.length in 30..40 && k.substring(3).all { it in '0'..'9' || it in 'a'..'f' } -> Provider.DEEPSEEK
+                k.startsWith("sk-") -> Provider.OPENAI
+                else -> Provider.GEMINI
+            }
+        }
     }
 }

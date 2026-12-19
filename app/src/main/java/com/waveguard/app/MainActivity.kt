@@ -276,21 +276,22 @@ class MainActivity : ComponentActivity() {
         val providers = VisionConfig.Provider.entries
         val spinner = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
-                listOf("Google Gemini API", "OpenAI / OpenRouter / Custom"))
-            setSelection(if (current?.provider == VisionConfig.Provider.OPENAI) 1 else 0)
+                providers.map { it.label })
+            val idx = providers.indexOf(current?.provider ?: VisionConfig.Provider.AUTO)
+            setSelection(idx.coerceAtLeast(0))
         }
         val keyInput = EditText(this).apply {
-            hint = "API Key"
+            hint = "Paste API Key (Gemini / Grok / DeepSeek / OpenAI / Claude...)"
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
             setText(current?.apiKey.orEmpty())
         }
         val modelInput = EditText(this).apply {
-            hint = "Model (e.g. gemini-2.5-flash or gpt-4o-mini)"
-            setText(current?.model.orEmpty())
+            hint = "Model (optional — auto-detected)"
+            setText(if (current?.provider == VisionConfig.Provider.AUTO) "" else current?.model.orEmpty())
         }
         val urlInput = EditText(this).apply {
-            hint = "Base URL (optional)"
-            setText(current?.baseUrl.orEmpty())
+            hint = "Base URL (optional — auto-detected)"
+            setText(if (current?.provider == VisionConfig.Provider.AUTO) "" else current?.baseUrl.orEmpty())
         }
         spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             private var first = true

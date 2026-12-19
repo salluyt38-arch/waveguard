@@ -3,6 +3,7 @@ package com.waveguard.app.skydive
 import android.graphics.Bitmap
 import android.util.Base64
 import com.waveguard.app.VisionConfig
+import com.waveguard.app.VisionConfig.Provider
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -12,6 +13,7 @@ import java.net.URL
 internal class VisionAgent(private val settings: VisionConfig.Settings) {
     private var previousThumb: IntArray? = null
     private val history = mutableListOf<String>()
+    private var resolvedModel: String? = null
 
     fun recordAction(summary: String) {
         history.add(summary)
@@ -54,9 +56,11 @@ internal class VisionAgent(private val settings: VisionConfig.Settings) {
             append("\nChanged: ").append(changed)
             if (history.isNotEmpty()) append("\nHistory:\n").append(history.joinToString("\n"))
         }
-        val raw = when (settings.provider) {
-            VisionConfig.Provider.GEMINI -> callGemini(systemPrompt, userText, jpeg)
-            VisionConfig.Provider.OPENAI -> callOpenAi(systemPrompt, userText, jpeg)
+        val active = if (settings.provider == Provider.AUTO) VisionConfig.detectProvider(settings.apiKey) else settings.provider
+        val raw = when (active) {
+            Provider.GEMINI -> callGemini(systemPrompt, userText, jpeg)
+            Provider.ANTHROPIC -> callAnthropic(systemPrompt, userText, jpeg)
+            else -> callOpenAiWithFallback(active, systemPrompt, userText, jpeg)
         }
         val trimmed = raw.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
         val s = trimmed.indexOf('{')
@@ -65,16 +69,14 @@ internal class VisionAgent(private val settings: VisionConfig.Settings) {
         return JSONObject(slice).optJSONArray("actions") ?: JSONArray()
     }
 
-    private var resolvedModel: String? = null
-
     private fun callGemini(system: String, userText: String, jpegBase64: String): String {
         val rawBase = settings.baseUrl.trimEnd('/')
         val base = when {
-            !rawBase.contains("generativelanguage.googleapis.com") -> VisionConfig.Provider.GEMINI.defaultUrl
+            !rawBase.contains("generativelanguage.googleapis.com") -> Provider.GEMINI.defaultUrl
             rawBase == "https://generativelanguage.googleapis.com" -> "$rawBase/v1beta"
             else -> rawBase
         }
-        val model = (resolvedModel ?: settings.model.trim().removePrefix("models/"))
+        val model = (resolvedModel ?: settings.model.ifBlank { Provider.GEMINI.defaultModel }.trim().removePrefix("models/"))
         val body = JSONObject()
             .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", system))))
             .put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", JSONArray()
@@ -122,17 +124,44 @@ internal class VisionAgent(private val settings: VisionConfig.Settings) {
         }
     }
 
-    private fun callOpenAi(system: String, userText: String, jpegBase64: String): String {
-        val url = "${settings.baseUrl}/chat/completions"
+    private fun callAnthropic(system: String, userText: String, jpegBase64: String): String {
+        val base = settings.baseUrl.ifBlank { Provider.ANTHROPIC.defaultUrl }.trimEnd('/')
+        val model = settings.model.ifBlank { Provider.ANTHROPIC.defaultModel }
+        val body = JSONObject()
+            .put("model", model)
+            .put("max_tokens", 1024)
+            .put("system", system)
+            .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", JSONArray()
+                .put(JSONObject().put("type", "image").put("source", JSONObject()
+                    .put("type", "base64").put("media_type", "image/jpeg").put("data", jpegBase64)))
+                .put(JSONObject().put("type", "text").put("text", userText)))))
+        val headers = mapOf("x-api-key" to settings.apiKey, "anthropic-version" to "2023-06-01")
+        val res = postJson("$base/messages", body, headers)
+        return res.getJSONArray("content").getJSONObject(0).getString("text")
+    }
+
+    private fun callOpenAiWithFallback(active: Provider, system: String, userText: String, jpegBase64: String): String {
+        val base = settings.baseUrl.ifBlank { active.defaultUrl }.trimEnd('/')
+        val model = settings.model.ifBlank { active.defaultModel }
+        return try {
+            callOpenAi(base, model, system, userText, jpegBase64)
+        } catch (e: Exception) {
+            if (settings.provider == Provider.AUTO && active == Provider.OPENAI && e.message?.contains("HTTP 401") == true) {
+                callOpenAi(Provider.DEEPSEEK.defaultUrl, Provider.DEEPSEEK.defaultModel, system, userText, jpegBase64)
+            } else throw e
+        }
+    }
+
+    private fun callOpenAi(base: String, model: String, system: String, userText: String, jpegBase64: String): String {
         val messages = JSONArray()
             .put(JSONObject().put("role", "system").put("content", system))
             .put(JSONObject().put("role", "user").put("content", JSONArray()
                 .put(JSONObject().put("type", "text").put("text", userText))
                 .put(JSONObject().put("type", "image_url").put("image_url",
                     JSONObject().put("url", "data:image/jpeg;base64,$jpegBase64")))))
-        val body = JSONObject().put("model", settings.model).put("temperature", 0.1).put("messages", messages)
+        val body = JSONObject().put("model", model).put("temperature", 0.1).put("messages", messages)
         val headers = if (settings.apiKey.isNotBlank()) mapOf("Authorization" to "Bearer ${settings.apiKey}") else emptyMap()
-        val res = postJson(url, body, headers)
+        val res = postJson("$base/chat/completions", body, headers)
         return res.getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content")
     }
 
