@@ -7,6 +7,14 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM"/>
+    <!-- Power features (additive): floating dot, call control, boot restart -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS"/>
+    <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES"/>
+    <uses-permission android:name="android.permission.VIBRATE"/>
     <queries>
         <intent><action android:name="android.support.customtabs.action.CustomTabsService"/></intent>
         <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.HOME"/></intent>
@@ -40,6 +48,16 @@
         </service>
         <service android:name=".SignInService" android:exported="false"
             android:foregroundServiceType="shortService"/>
+        <service android:name=".FloatingDotService" android:exported="false"
+            android:foregroundServiceType="microphone|specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Always-available floating voice-control dot toggled by the user"/>
+        </service>
+        <receiver android:name=".BootReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+            </intent-filter>
+        </receiver>
         <service android:name=".skydive.SkydiveForeground" android:exported="false"
             android:foregroundServiceType="mediaProjection|microphone"/>
         <service android:name=".skydive.SkydiveWindows" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"

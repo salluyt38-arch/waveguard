@@ -488,6 +488,36 @@ class MainActivity : ComponentActivity() {
             configureVision()
             true
         }
+        // Power features (additive menu items; existing items unchanged)
+        options.menu.add(
+            if (PowerPrefs.dotEnabled(this)) "Floating Dot: ON (band karo)"
+            else "Floating Dot: OFF (chalu karo)"
+        ).setOnMenuItemClickListener {
+            toggleDot()
+            true
+        }
+        options.menu.add("Session Time: ${sessionLabel()}").setOnMenuItemClickListener {
+            chooseSessionTime()
+            true
+        }
+        options.menu.add(
+            if (PowerPrefs.voiceClean(this)) "Voice Clean: ON" else "Voice Clean: OFF"
+        ).setOnMenuItemClickListener {
+            PowerPrefs.setVoiceClean(this, !PowerPrefs.voiceClean(this))
+            Toast.makeText(this, "Voice Clean ${if (PowerPrefs.voiceClean(this)) "ON" else "OFF"}", Toast.LENGTH_SHORT).show()
+            true
+        }
+        options.menu.add(
+            if (PowerPrefs.wakeWord(this)) "Wake Word (Hey WaveGuard): ON" else "Wake Word (Hey WaveGuard): OFF"
+        ).setOnMenuItemClickListener {
+            PowerPrefs.setWakeWord(this, !PowerPrefs.wakeWord(this))
+            Toast.makeText(this, "Wake Word ${if (PowerPrefs.wakeWord(this)) "ON" else "OFF"}", Toast.LENGTH_SHORT).show()
+            true
+        }
+        options.menu.add("Command History").setOnMenuItemClickListener {
+            showHistory()
+            true
+        }
         options.menu.add(R.string.sign_out).setOnMenuItemClickListener {
             accessDenied = false
             awaitingLogin = false
@@ -501,6 +531,80 @@ class MainActivity : ComponentActivity() {
         options.setOnDismissListener { popup = null }
         popup = options
         options.show()
+    }
+
+    // ---- Power features helpers (additive) ----
+    private fun sessionLabel(): String {
+        val m = PowerPrefs.sessionMinutes(this)
+        return if (m <= 0) "Unlimited" else "$m minute"
+    }
+
+    private fun toggleDot() {
+        if (PowerPrefs.dotEnabled(this)) {
+            FloatingDotService.stop(this)
+            Toast.makeText(this, "Floating Dot band", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), MICROPHONE)
+            Toast.makeText(this, "Pehle mic permission do, phir Dot chalu karo", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (!Settings.canDrawOverlays(this)) {
+            Toast.makeText(this, "Dot ke liye 'Display over other apps' ON karo", Toast.LENGTH_LONG).show()
+            try {
+                startActivity(
+                    Intent(
+                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:$packageName")
+                    )
+                )
+            } catch (_: ActivityNotFoundException) {
+                Toast.makeText(this, "Settings me jaakar overlay permission do", Toast.LENGTH_LONG).show()
+            }
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), MICROPHONE)
+        }
+        FloatingDotService.start(this)
+        Toast.makeText(this, "Floating Dot chalu — tap = mic on/off, drag = ghumao", Toast.LENGTH_LONG).show()
+    }
+
+    private fun chooseSessionTime() {
+        val choices = arrayOf("10 minute", "20 minute", "30 minute", "60 minute", "Unlimited")
+        val values = intArrayOf(10, 20, 30, 60, 0)
+        dialog?.dismiss()
+        dialog = AlertDialog.Builder(this)
+            .setTitle("Session Time")
+            .setItems(choices) { _, which ->
+                PowerPrefs.setSessionMinutes(this, values[which])
+                Toast.makeText(this, "Session time: ${choices[which]}", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun showHistory() {
+        val items = PowerPrefs.history(this)
+        val text = if (items.isEmpty()) "Abhi koi command nahi diya."
+        else items.take(20).joinToString("\n") { entry ->
+            val time = entry.substringBefore("\t").toLongOrNull()
+            val cmd = entry.substringAfter("\t")
+            val stamp = if (time != null)
+                java.text.SimpleDateFormat("d MMM, h:mm a", java.util.Locale.getDefault())
+                    .format(java.util.Date(time)) else ""
+            "• $cmd  ($stamp)"
+        }
+        dialog?.dismiss()
+        dialog = AlertDialog.Builder(this)
+            .setTitle("Command History")
+            .setMessage(text)
+            .setPositiveButton(android.R.string.ok, null)
+            .setNeutralButton("Clear") { _, _ -> PowerPrefs.clearHistory(this) }
+            .show()
     }
 
     private fun startVoice() {

@@ -16,6 +16,10 @@ import android.provider.ContactsContract
 import android.provider.Settings
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.app.ActivityManager
+import android.provider.MediaStore
+import android.telecom.TelecomManager
+import com.waveguard.app.PowerPrefs
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -70,7 +74,10 @@ internal object LocalAgent {
             "notification", "battery", "time", "samay", "date", "tarikh", "wifi", "wi-fi",
             "bluetooth", "timer", "alarm", "vibrate", "ringtone", "paste", "back", "home",
             "peeche", "ghar", "scroll down", "scroll up", "driving mode", "good night",
-            "screen padho", "kya likha hai"
+            "screen padho", "kya likha hai",
+            "call uthao", "call kaato", "answer call", "end call", "band karo",
+            "reminder", "yaad dilao", "photo kheecho", "take photo", "soundwave",
+            "sms", "history", "session"
         )
         val looksLikeMath = Regex("\\d+\\s*(?:\\+|\\-|\\*|x|into|by|/|plus|minus|times)\\s*\\d+").containsMatchIn(lower)
         if (!looksLikeMath && instantKeywords.none { lower.contains(it) }) return null
@@ -317,6 +324,120 @@ internal object LocalAgent {
             }
         }
 
+        // ---- Power additions (2026-12-19): extra voice commands, nothing removed above ----
+        when {
+            // Answer / end a ringing call by voice (needs ANSWER_PHONE_CALLS permission).
+            lower.contains("call uthao") || lower.contains("answer call") ||
+                lower.contains("phone uthao") || lower == "uthao" -> {
+                val ok = runCatching {
+                    context.getSystemService(TelecomManager::class.java)?.acceptRingingCall(); true
+                }.getOrDefault(false)
+                out.put(JSONObject().put("name", "done")
+                    .put("text", if (ok) "Call utha liya" else "Call uthane ki permission nahi mili"))
+                return out
+            }
+            lower.contains("call kaato") || lower.contains("call kato") ||
+                lower.contains("end call") || lower.contains("phone kaato") -> {
+                val ok = runCatching {
+                    context.getSystemService(TelecomManager::class.java)?.endCall() == true
+                }.getOrDefault(false)
+                out.put(JSONObject().put("name", "done")
+                    .put("text", if (ok) "Call kaat diya" else "Call kaatne ki permission nahi mili"))
+                return out
+            }
+            // Close an app by voice: kill its background process, then go home.
+            Regex("^(?:close|band karo|band)\\s+(.+)$").find(lower) != null ||
+                Regex("^(.+?)\\s+(?:band karo|close karo|band)$").find(lower) != null -> {
+                val target = (Regex("^(?:close|band karo|band)\\s+(.+)$").find(lower)
+                    ?: Regex("^(.+?)\\s+(?:band karo|close karo|band)$").find(lower))
+                    ?.groupValues?.get(1)?.trim().orEmpty()
+                val closed = closeApp(context, target)
+                out.put(JSONObject().put("name", "key").put("key", "home"))
+                out.put(JSONObject().put("name", "done")
+                    .put("text", if (closed) "$target band kar diya" else "Home bhej diya"))
+                return out
+            }
+            // Reminder by voice (opens the clock app's alarm, labelled as reminder).
+            lower.contains("reminder") || lower.contains("yaad dilao") -> {
+                val m = Regex("(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)?").find(lower)
+                if (m != null) {
+                    var hr = m.groupValues[1].toIntOrNull() ?: 9
+                    val min = m.groupValues[2].toIntOrNull() ?: 0
+                    if (m.groupValues[3] == "pm" && hr < 12) hr += 12
+                    if (m.groupValues[3] == "am" && hr == 12) hr = 0
+                    val intent = Intent(AlarmClock.ACTION_SET_ALARM)
+                        .putExtra(AlarmClock.EXTRA_HOUR, hr.coerceIn(0, 23))
+                        .putExtra(AlarmClock.EXTRA_MINUTES, min.coerceIn(0, 59))
+                        .putExtra(AlarmClock.EXTRA_MESSAGE, "WaveGuard Reminder")
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    runCatching { context.startActivity(intent) }
+                    out.put(JSONObject().put("name", "done").put("text", "Reminder laga diya"))
+                    return out
+                }
+            }
+            // Take a photo by voice: open the camera ready to shoot.
+            lower.contains("photo kheecho") || lower.contains("photo khicho") ||
+                lower.contains("take photo") || lower.contains("tasveer") -> {
+                val ok = runCatching {
+                    context.startActivity(
+                        Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    ); true
+                }.getOrDefault(false)
+                out.put(JSONObject().put("name", "done")
+                    .put("text", if (ok) "Camera khul gaya, photo kheecho" else "Camera nahi khula"))
+                return out
+            }
+            // Play music on Sallu's SoundWave.
+            lower.contains("soundwave") -> {
+                val query = lower.replace(Regex("\\b(?:soundwave|par|per|pe|gana|gaana|song|music|chalao|chala|bajao|lagao|kholo|open)\\b"), " ")
+                    .replace(Regex("\\s+"), " ").trim()
+                val url = if (query.isEmpty()) "https://soundwaveapp.pages.dev/"
+                    else "https://soundwaveapp.pages.dev/?q=" + Uri.encode(query)
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                out.put(JSONObject().put("name", "done").put("text", "SoundWave khul gaya"))
+                return out
+            }
+            // SMS by voice (opens the SMS app with the message ready; user taps send).
+            (lower.contains("sms") || lower.contains("text message")) &&
+                (lower.contains("bhejo") || lower.contains("send") || lower.contains("karo")) -> {
+                val msgMatch = Regex("(?:^|\\s)([a-z0-9]+)\\s+(?:ko|to)\\s+(.+?)\\s+(?:bhejo|send|karo)$").find(lower)
+                if (msgMatch != null) {
+                    val who = msgMatch.groupValues[1].trim()
+                    val text = msgMatch.groupValues[2].trim()
+                    val number = lookupContactNumber(context, who)
+                    if (number != null) {
+                        val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(number)))
+                            .putExtra("sms_body", text)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        context.startActivity(intent)
+                        out.put(JSONObject().put("name", "done").put("text", "SMS ready hai $who ke liye"))
+                        return out
+                    }
+                }
+            }
+            // Command history by voice.
+            lower.contains("history") || lower.contains("pichhle command") ||
+                lower.contains("purane command") -> {
+                val items = PowerPrefs.history(context).take(5)
+                    .map { it.substringAfter("\t") }
+                val msg = if (items.isEmpty()) "History khaali hai"
+                    else "Pichhle commands: " + items.joinToString(", ")
+                out.put(JSONObject().put("name", "done").put("text", msg))
+                return out
+            }
+            // Session length by voice.
+            lower.contains("session") && Regex("(\\d+)\\s*(minute|min)").containsMatchIn(lower) -> {
+                val mins = Regex("(\\d+)\\s*(minute|min)").find(lower)
+                    ?.groupValues?.get(1)?.toIntOrNull() ?: 10
+                PowerPrefs.setSessionMinutes(context, mins.coerceIn(1, 480))
+                out.put(JSONObject().put("name", "done")
+                    .put("text", "Session time $mins minute kar diya"))
+                return out
+            }
+        }
+
         evalMath(lower)?.let { ans ->
             out.put(JSONObject().put("name", "done").put("text", "Answer is $ans"))
             return out
@@ -509,6 +630,23 @@ internal object LocalAgent {
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(launch)
         return true
+    }
+
+    /** Close an app by name: kill its background process (Android may still keep it cached). */
+    private fun closeApp(context: Context, query: String): Boolean {
+        val q = query.lowercase().replace(Regex("[^a-z0-9]"), "")
+        if (q.isEmpty()) return false
+        val pm = context.packageManager
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val match = pm.queryIntentActivities(intent, PackageManager.MATCH_ALL).firstOrNull {
+            it.loadLabel(pm).toString().lowercase().replace(Regex("[^a-z0-9]"), "").contains(q)
+        } ?: return false
+        val pkg = match.activityInfo.packageName
+        if (pkg == context.packageName) return false
+        return runCatching {
+            context.getSystemService(ActivityManager::class.java)?.killBackgroundProcesses(pkg)
+            true
+        }.getOrDefault(false)
     }
 
     private fun setTorch(context: Context, on: Boolean): Boolean = runCatching {

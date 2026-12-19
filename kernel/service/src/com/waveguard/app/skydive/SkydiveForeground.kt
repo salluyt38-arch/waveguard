@@ -78,14 +78,21 @@ class SkydiveForeground : android.app.Service() {
             StartWidget.refresh(this)
             check(ax.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME))
             val visionSettings = com.waveguard.app.VisionConfig(this).load()
+            // Configurable session length (Power features). Default 10 min = old behaviour;
+            // 0 = no limit. Applies to both the vision and the peer path.
+            val sessionMinutes = com.waveguard.app.PowerPrefs.sessionMinutes(this)
+            val sessionLimitMs = if (sessionMinutes > 0) sessionMinutes * 60_000L
+                else transport.getLong("skydiveCallMs").takeIf { sessionMinutes < 0 } ?: 0L
             if (visionSettings != null) {
                 vision = VisionSession(this, task, projection, captureSize(), visionSettings).also { it.start() }
                 main.postDelayed(deadline, handshake.toLong())
+                if (sessionLimitMs > 0) main.postDelayed(
+                    { end(getString(R.string.pill_timeout), timedOut = true) }, sessionLimitMs)
             } else {
                 peer = SkydivePeer(this, task, projection, captureSize()).also { it.start() }
                 main.postDelayed(deadline, handshake.toLong())
-                main.postDelayed({ end(getString(R.string.pill_timeout), timedOut = true) },
-                    transport.getLong("skydiveCallMs"))
+                if (sessionLimitMs > 0) main.postDelayed(
+                    { end(getString(R.string.pill_timeout), timedOut = true) }, sessionLimitMs)
             }
         } catch (_: Exception) { end("Could not start screen sharing. Check app control and try again.") }
         return START_NOT_STICKY

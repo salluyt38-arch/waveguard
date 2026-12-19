@@ -120,6 +120,7 @@ internal class VisionSession(
                         continue
                     }
                     armed = false
+                    com.waveguard.app.PowerPrefs.addHistory(owner, cmd)
                     val epoch = owner.generation
                     if (epoch >= 0) dispatchSync("skydive_label", JSONObject().put("text", "Sallu: $cmd"), epoch)
                     runLoop(cmd)
@@ -158,11 +159,16 @@ internal class VisionSession(
         val neededHits = if (highThreshold) 3 else 1
         var hits = 0
         val buf = ShortArray(1600)
+        // Voice-clean DSP (Power features): clean the buffer before measuring speech,
+        // so fan/traffic noise does not count as a command.
+        val cleaner = if (com.waveguard.app.PowerPrefs.voiceClean(owner))
+            com.waveguard.app.VoiceClean(sampleRate) else null
         try {
             rec.startRecording()
             while (!closed) {
                 val n = rec.read(buf, 0, buf.size)
                 if (n > 0) {
+                    cleaner?.process(buf, n)
                     var peak = 0
                     for (i in 0 until n) {
                         val v = kotlin.math.abs(buf[i].toInt())
@@ -186,9 +192,10 @@ internal class VisionSession(
     }
 
     private fun extractWakeCommand(heard: String, armed: Boolean): String? {
-        val wake = Regex("(?i)\\b(?:sallu|salu|salloo)\\b")
+        // Old wake words kept; "Hey WaveGuard" added (Power features).
+        val wake = Regex("(?i)\\b(?:wave\\s?guard|sallu|salu|salloo)\\b")
         if (!wake.containsMatchIn(heard)) return if (armed) heard.trim() else null
-        return heard.replace(Regex("(?i).*?\\b(?:hey|ok|hi|hello)?\\s*(?:sallu|salu|salloo)\\b[,:\\s]*"), "").trim()
+        return heard.replace(Regex("(?i).*?\\b(?:hey|ok|hi|hello)?\\s*(?:wave\\s?guard|sallu|salu|salloo)\\b[,:\\s]*"), "").trim()
     }
 
     private suspend fun listenForCommand(): String? {
@@ -217,6 +224,12 @@ internal class VisionSession(
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                // Hindi voice commands (Power features); falls back automatically if unavailable.
+                if (com.waveguard.app.PowerPrefs.hindi(owner)) {
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "hi-IN")
+                }
+                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
             }
             sr.startListening(intent)
         }
