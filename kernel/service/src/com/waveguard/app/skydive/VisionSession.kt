@@ -138,7 +138,7 @@ internal class VisionSession(
             if (closed || interrupted) continue
             for (i in 0 until actions.length()) {
                 if (closed || interrupted) break
-                val action = actions.getJSONObject(i)
+                val action = actions.optJSONObject(i) ?: parseShorthandAction(actions.optString(i)) ?: continue
                 val name = action.optString("name")
                 if (name == "done") {
                     val summary = action.optString("text").ifBlank { "Done" }
@@ -158,6 +158,19 @@ internal class VisionSession(
             delay(300)
         }
         finish(null)
+    }
+
+    private fun parseShorthandAction(raw: String): JSONObject? {
+        val m = Regex("^([a-zA-Z]+)\\{(.+)\\}$").find(raw.trim()) ?: return null
+        val name = m.groupValues[1]
+        val arg = m.groupValues[2].trim()
+        return when (name) {
+            "key" -> JSONObject().put("name", "key").put("key", arg)
+            "type" -> JSONObject().put("name", "type").put("text", arg)
+            "done" -> JSONObject().put("name", "done").put("text", arg)
+            "wait" -> JSONObject().put("name", "wait").put("ms", arg.toLongOrNull() ?: 800L)
+            else -> null
+        }
     }
 
     private suspend fun executeAction(name: String, a: JSONObject, w: Int, h: Int, epoch: Long): Boolean {

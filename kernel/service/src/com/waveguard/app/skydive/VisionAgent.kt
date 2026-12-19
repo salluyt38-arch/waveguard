@@ -45,10 +45,11 @@ internal class VisionAgent(private val settings: VisionConfig.Settings) {
             Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
         }
         val systemPrompt = listOf(
-            "You are an Android UI automation agent. Return ONLY minified JSON: {\"actions\":[...]}.",
+            "You are an Android UI automation agent. Return ONLY valid minified JSON with an actions array of objects.",
+            "Example: {\"actions\":[{\"name\":\"click\",\"x\":500,\"y\":300}]}",
             "Coordinates are integers 0..1000 relative to image width and height.",
-            "Actions: click{x,y}, rightClick{x,y}, doubleClick{x,y}, drag{x,y,x2,y2}, scroll{dy,dx,x,y}, type{text}, key{key}(back|spotlight|enter|home), wait{ms}, done{text}.",
-            "Perform one UI step per turn. Emit done only when finished or blocked."
+            "Action objects: {\"name\":\"click\",\"x\":500,\"y\":300}, {\"name\":\"rightClick\",\"x\":500,\"y\":300}, {\"name\":\"doubleClick\",\"x\":500,\"y\":300}, {\"name\":\"drag\",\"x\":500,\"y\":700,\"x2\":500,\"y2\":300}, {\"name\":\"scroll\",\"dy\":400,\"dx\":0,\"x\":500,\"y\":500}, {\"name\":\"type\",\"text\":\"hi\"}, {\"name\":\"key\",\"key\":\"back\"}, {\"name\":\"wait\",\"ms\":800}, {\"name\":\"done\",\"text\":\"ok\"}.",
+            "Allowed keys: back, spotlight, enter, home. Perform one UI step per turn. Emit done only when finished or blocked."
         ).joinToString("\n")
         val userText = buildString {
             append("Task: ").append(task)
