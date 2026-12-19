@@ -137,6 +137,21 @@ class SkydiveWindows : AccessibilityService() {
         walk(root, 0)
         return sb.toString()
     }
+
+    fun dumpVisibleText(): String {
+        val root = windows.firstOrNull { it.isFocused }?.root ?: rootInActiveWindow ?: return ""
+        val lines = LinkedHashSet<String>()
+        fun walk(node: AccessibilityNodeInfo?, depth: Int) {
+            if (node == null || lines.size >= 25 || depth > 14) return
+            if (node.isVisibleToUser) {
+                val t = (node.text ?: node.contentDescription)?.toString()?.trim()?.replace("\n", " ")
+                if (!t.isNullOrBlank() && t.length > 1) lines.add(t.take(120))
+            }
+            for (i in 0 until node.childCount) walk(node.getChild(i), depth + 1)
+        }
+        walk(root, 0)
+        return lines.joinToString(". ").take(600)
+    }
 }
 
 // Match specific panel contents because System UI also owns confirmation dialogs.

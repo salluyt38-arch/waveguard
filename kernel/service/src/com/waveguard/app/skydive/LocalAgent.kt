@@ -67,7 +67,8 @@ internal object LocalAgent {
             "next song", "previous song", "pause", "play music", "screenshot", "lock", "recent",
             "notification", "battery", "time", "samay", "date", "tarikh", "wifi", "wi-fi",
             "bluetooth", "timer", "alarm", "vibrate", "ringtone", "paste", "back", "home",
-            "peeche", "ghar", "scroll down", "scroll up"
+            "peeche", "ghar", "scroll down", "scroll up", "driving mode", "good night",
+            "screen padho", "kya likha hai"
         )
         val looksLikeMath = Regex("\\d+\\s*(?:\\+|\\-|\\*|x|into|by|/|plus|minus|times)\\s*\\d+").containsMatchIn(lower)
         if (!looksLikeMath && instantKeywords.none { lower.contains(it) }) return null
@@ -78,6 +79,34 @@ internal object LocalAgent {
     private fun handleSingle(context: Context, lower: String, original: String, w: Int, h: Int): JSONArray {
         val out = JSONArray()
         when {
+            lower.contains("driving mode") -> {
+                adjustVolume(context, AudioManager.ADJUST_RAISE)
+                runCatching {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://maps.google.com"))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+                out.put(JSONObject().put("name", "done").put("text", "Driving mode on"))
+                return out
+            }
+            lower.contains("good night") -> {
+                adjustVolume(context, AudioManager.ADJUST_MUTE)
+                runCatching { context.getSystemService(AudioManager::class.java)?.ringerMode = AudioManager.RINGER_MODE_VIBRATE }
+                out.put(JSONObject().put("name", "done").put("text", "Good night, volume muted"))
+                return out
+            }
+            lower.contains("screen padho") || lower.contains("read screen") || lower.contains("kya likha hai") -> {
+                val text = SkydiveWindows.instance?.dumpVisibleText().orEmpty()
+                val msg = if (text.isNotBlank()) text else "Nothing readable on screen"
+                out.put(JSONObject().put("name", "done").put("text", msg))
+                return out
+            }
+            lower.contains("notifications padho") || lower.contains("read notification") -> {
+                out.put(JSONObject().put("name", "key").put("key", "notifications"))
+                out.put(JSONObject().put("name", "wait").put("ms", 700))
+                val text = SkydiveWindows.instance?.dumpVisibleText().orEmpty()
+                out.put(JSONObject().put("name", "done").put("text", text.ifBlank { "Opened notifications" }))
+                return out
+            }
             lower.contains("screenshot") -> {
                 out.put(JSONObject().put("name", "key").put("key", "screenshot"))
                 return out
