@@ -54,12 +54,35 @@ internal class VisionSession(
                 val voice = initialTask.isEmpty()
                 main.post { if (!closed) owner.connected(voice) }
                 delay(450)
-                val task = if (voice) listenForCommand() else initialTask
-                if (closed || task.isNullOrBlank()) {
-                    finish(if (task.isNullOrBlank()) "No voice command heard" else null)
+                if (!voice) {
+                    runLoop(initialTask)
+                    finish(null)
                     return@launch
                 }
-                runLoop(task)
+                var armed = false
+                while (!closed) {
+                    val heard = listenForCommand()
+                    if (closed) break
+                    if (heard.isNullOrBlank()) {
+                        delay(200)
+                        continue
+                    }
+                    val cmd = extractWakeCommand(heard, armed)
+                    if (cmd == null) {
+                        armed = false
+                        continue
+                    }
+                    if (cmd.isEmpty()) {
+                        armed = true
+                        val epoch = owner.generation
+                        if (epoch >= 0) dispatchSync("skydive_label", JSONObject().put("text", "Sallu listening..."), epoch)
+                        continue
+                    }
+                    armed = false
+                    val epoch = owner.generation
+                    if (epoch >= 0) dispatchSync("skydive_label", JSONObject().put("text", "Sallu: $cmd"), epoch)
+                    runLoop(cmd)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -69,6 +92,12 @@ internal class VisionSession(
         }
     }
 
+    private fun extractWakeCommand(heard: String, armed: Boolean): String? {
+        val wake = Regex("(?i)\\b(?:sallu|salu|salloo)\\b")
+        if (!wake.containsMatchIn(heard)) return if (armed) heard.trim() else null
+        return heard.replace(Regex("(?i).*?\\b(?:hey|ok|hi|hello)?\\s*(?:sallu|salu|salloo)\\b[,:\\s]*"), "").trim()
+    }
+
     private suspend fun listenForCommand(): String? {
         val result = CompletableDeferred<String?>()
         main.post {
@@ -76,6 +105,7 @@ internal class VisionSession(
                 result.complete(null)
                 return@post
             }
+            recognizer?.destroy()
             val sr = SpeechRecognizer.createSpeechRecognizer(owner).also { recognizer = it }
             sr.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {}
@@ -97,7 +127,11 @@ internal class VisionSession(
             }
             sr.startListening(intent)
         }
-        return withTimeoutOrNull(15_000) { result.await() }
+        return try {
+            withTimeoutOrNull(15_000) { result.await() }
+        } finally {
+            main.post { recognizer?.destroy(); recognizer = null }
+        }
     }
 
     private suspend fun runLoop(task: String) {
@@ -143,8 +177,7 @@ internal class VisionSession(
                 if (name == "done") {
                     val summary = action.optString("text").ifBlank { "Done" }
                     dispatchSync("skydive_label", JSONObject().put("text", summary), epoch)
-                    delay(1200)
-                    finish(null)
+                    delay(800)
                     return
                 }
                 if (name == "wait") {
@@ -157,7 +190,6 @@ internal class VisionSession(
             }
             delay(300)
         }
-        finish(null)
     }
 
     private fun parseShorthandAction(raw: String): JSONObject? {

@@ -80,12 +80,13 @@ class SkydiveForeground : android.app.Service() {
             val visionSettings = com.waveguard.app.VisionConfig(this).load()
             if (visionSettings != null) {
                 vision = VisionSession(this, task, projection, captureSize(), visionSettings).also { it.start() }
+                main.postDelayed(deadline, handshake.toLong())
             } else {
                 peer = SkydivePeer(this, task, projection, captureSize()).also { it.start() }
+                main.postDelayed(deadline, handshake.toLong())
+                main.postDelayed({ end(getString(R.string.pill_timeout), timedOut = true) },
+                    transport.getLong("skydiveCallMs"))
             }
-            main.postDelayed(deadline, handshake.toLong())
-            main.postDelayed({ end(getString(R.string.pill_timeout), timedOut = true) },
-                transport.getLong("skydiveCallMs"))
         } catch (_: Exception) { end("Could not start screen sharing. Check app control and try again.") }
         return START_NOT_STICKY
     }
