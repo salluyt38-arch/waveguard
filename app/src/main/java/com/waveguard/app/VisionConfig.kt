@@ -10,7 +10,7 @@ class VisionConfig(context: Context) {
         GROK("grok", "xAI Grok", "https://api.x.ai/v1", "grok-2-vision-1212"),
         OPENAI("openai", "OpenAI", "https://api.openai.com/v1", "gpt-4o-mini"),
         DEEPSEEK("deepseek", "DeepSeek", "https://api.deepseek.com/v1", "deepseek-chat"),
-        OPENROUTER("openrouter", "OpenRouter", "https://openrouter.ai/api/v1", "openrouter/free"),
+        OPENROUTER("openrouter", "OpenRouter", "https://openrouter.ai/api/v1", "google/gemma-4-31b-it:free"),
         GROQ("groq", "Groq", "https://api.groq.com/openai/v1", "meta-llama/llama-4-scout-17b-16e-instruct"),
         ANTHROPIC("anthropic", "Anthropic Claude", "https://api.anthropic.com/v1", "claude-sonnet-4-5"),
         CUSTOM("custom", "Custom OpenAI-Compatible", "", ""),

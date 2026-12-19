@@ -155,7 +155,33 @@ internal class VisionAgent(private val settings: VisionConfig.Settings) {
 
     private fun callOpenAiWithFallback(active: Provider, system: String, userText: String, jpegBase64: String): String {
         val base = settings.baseUrl.ifBlank { active.defaultUrl }.trimEnd('/')
-        val model = settings.model.ifBlank { active.defaultModel }
+        val model = resolvedModel ?: settings.model.ifBlank { active.defaultModel }
+        if (active == Provider.OPENROUTER) {
+            val candidates = listOf(
+                model,
+                "google/gemma-4-31b-it:free",
+                "google/gemma-4-26b-a4b-it:free",
+                "nvidia/nemotron-3.5-super-vl:free",
+                "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
+            ).distinct()
+            var lastError: Exception? = null
+            for (m in candidates) {
+                if (m == "openrouter/free") continue
+                try {
+                    val out = callOpenAi(base, m, system, userText, jpegBase64)
+                    resolvedModel = m
+                    return out
+                } catch (e: Exception) {
+                    lastError = e
+                    val msg = e.message.orEmpty()
+                    if (!msg.contains("HTTP 400") && !msg.contains("HTTP 404") &&
+                        !msg.contains("HTTP 429") && !msg.contains("HTTP 502") && !msg.contains("HTTP 503")) {
+                        throw e
+                    }
+                }
+            }
+            throw lastError ?: error("OpenRouter free vision models unavailable")
+        }
         return try {
             callOpenAi(base, model, system, userText, jpegBase64)
         } catch (e: Exception) {
