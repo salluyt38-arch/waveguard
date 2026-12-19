@@ -15,10 +15,12 @@ import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
 import android.util.Log
 import com.waveguard.app.VisionConfig
 import kotlinx.coroutines.*
 import org.json.JSONObject
+import java.util.Locale
 import java.util.concurrent.Executors
 
 /** Vision-API driven Android session (MediaProjection JPEG + SpeechRecognizer + VisionAgent). */
@@ -37,10 +39,27 @@ internal class VisionSession(
     private var display: VirtualDisplay? = null
     private var reader: ImageReader? = null
     private var recognizer: SpeechRecognizer? = null
+    private var tts: TextToSpeech? = null
+    @Volatile private var ttsReady = false
     @Volatile private var closed = false
     @Volatile private var interrupted = false
 
+    private fun speak(text: String) {
+        if (closed || !ttsReady || text.isBlank()) return
+        main.post {
+            if (!closed && ttsReady) tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "wg")
+        }
+    }
+
     fun start() {
+        main.post {
+            tts = TextToSpeech(owner) { status ->
+                if (status == TextToSpeech.SUCCESS) {
+                    tts?.language = Locale.getDefault()
+                    ttsReady = true
+                }
+            }
+        }
         scope.launch {
             try {
                 val manager = owner.getSystemService(MediaProjectionManager::class.java)!!
@@ -76,6 +95,8 @@ internal class VisionSession(
                         armed = true
                         val epoch = owner.generation
                         if (epoch >= 0) dispatchSync("skydive_label", JSONObject().put("text", "Sallu listening..."), epoch)
+                        speak("Yes?")
+                        delay(500)
                         continue
                     }
                     armed = false
@@ -158,16 +179,22 @@ internal class VisionSession(
                 bitmap.recycle()
                 LocalAgent.nextActions(owner, task, w, h)
             } else {
-                val changed = agent.screenChanged(bitmap)
-                val uiTree = runCatching {
-                    val bounds = owner.resources.displayMetrics
-                    SkydiveWindows.instance?.dumpUiTree(bounds.widthPixels, bounds.heightPixels).orEmpty()
-                }.getOrDefault("")
-                val apps = LocalAgent.listInstalledAppNames(owner)
-                try {
-                    agent.nextActions(task, bitmap, changed, uiTree, apps)
-                } finally {
+                val instant = if (step == 1) LocalAgent.tryInstant(owner, task, w, h) else null
+                if (instant != null) {
                     bitmap.recycle()
+                    instant
+                } else {
+                    val changed = agent.screenChanged(bitmap)
+                    val uiTree = runCatching {
+                        val bounds = owner.resources.displayMetrics
+                        SkydiveWindows.instance?.dumpUiTree(bounds.widthPixels, bounds.heightPixels).orEmpty()
+                    }.getOrDefault("")
+                    val apps = LocalAgent.listInstalledAppNames(owner)
+                    try {
+                        agent.nextActions(task, bitmap, changed, uiTree, apps)
+                    } finally {
+                        bitmap.recycle()
+                    }
                 }
             }
             if (closed || interrupted) continue
@@ -178,6 +205,7 @@ internal class VisionSession(
                 if (name == "done") {
                     val summary = action.optString("text").ifBlank { "Done" }
                     dispatchSync("skydive_label", JSONObject().put("text", summary), epoch)
+                    speak(summary)
                     delay(800)
                     return
                 }
@@ -288,7 +316,10 @@ internal class VisionSession(
 
     override fun close() {
         closed = true
-        main.post { recognizer?.destroy(); recognizer = null }
+        main.post {
+            recognizer?.destroy(); recognizer = null
+            tts?.stop(); tts?.shutdown(); tts = null
+        }
         scope.launch {
             display?.release()
             reader?.close()

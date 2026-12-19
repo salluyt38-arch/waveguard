@@ -4,6 +4,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Rect
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
+import android.media.AudioManager
+import android.net.Uri
+import android.view.KeyEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import org.json.JSONArray
 import org.json.JSONObject
@@ -51,6 +56,57 @@ internal object LocalAgent {
     private fun handleSingle(context: Context, lower: String, original: String, w: Int, h: Int): JSONArray {
         val out = JSONArray()
         when {
+            lower.contains("flashlight") || lower.contains("torch") || lower.contains("light on") || lower.contains("light off") -> {
+                val on = !lower.contains("off") && !lower.contains("band")
+                if (setTorch(context, on)) {
+                    out.put(JSONObject().put("name", "done").put("text", if (on) "Flashlight on" else "Flashlight off"))
+                    return out
+                }
+            }
+            lower.contains("volume up") || lower.contains("awaaz badhao") || lower.contains("sound up") -> {
+                adjustVolume(context, AudioManager.ADJUST_RAISE)
+                out.put(JSONObject().put("name", "done").put("text", "Volume up"))
+                return out
+            }
+            lower.contains("volume down") || lower.contains("awaaz kam") || lower.contains("sound down") -> {
+                adjustVolume(context, AudioManager.ADJUST_LOWER)
+                out.put(JSONObject().put("name", "done").put("text", "Volume down"))
+                return out
+            }
+            lower.contains("mute") || lower.contains("silent") -> {
+                adjustVolume(context, AudioManager.ADJUST_MUTE)
+                out.put(JSONObject().put("name", "done").put("text", "Muted"))
+                return out
+            }
+            lower.contains("unmute") -> {
+                adjustVolume(context, AudioManager.ADJUST_UNMUTE)
+                out.put(JSONObject().put("name", "done").put("text", "Unmuted"))
+                return out
+            }
+            lower.contains("next song") || lower.contains("next track") || lower.contains("agla gaana") -> {
+                mediaKey(context, KeyEvent.KEYCODE_MEDIA_NEXT)
+                out.put(JSONObject().put("name", "done").put("text", "Next track"))
+                return out
+            }
+            lower.contains("previous song") || lower.contains("pichla gaana") -> {
+                mediaKey(context, KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+                out.put(JSONObject().put("name", "done").put("text", "Previous track"))
+                return out
+            }
+            lower == "pause" || lower == "pause music" || lower == "play music" || lower == "play pause" -> {
+                mediaKey(context, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+                out.put(JSONObject().put("name", "done").put("text", "Toggled playback"))
+                return out
+            }
+            lower.startsWith("call ") -> {
+                val digits = lower.removePrefix("call ").replace(Regex("[^0-9+]"), "")
+                if (digits.length >= 3) {
+                    context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$digits"))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    out.put(JSONObject().put("name", "done").put("text", "Opening dialer"))
+                    return out
+                }
+            }
             lower in listOf("back", "go back", "peeche", "piche", "wapas") -> {
                 out.put(JSONObject().put("name", "key").put("key", "back"))
                 return out
@@ -156,6 +212,37 @@ internal object LocalAgent {
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(launch)
         return true
+    }
+
+    fun tryInstant(context: Context, rawTask: String, screenW: Int, screenH: Int): JSONArray? {
+        val lower = rawTask.trim().lowercase()
+        val isSimple = lower.contains("flashlight") || lower.contains("torch") ||
+            lower.contains("volume") || lower.contains("mute") || lower.contains("unmute") ||
+            lower.contains("next song") || lower.contains("previous song") ||
+            lower in listOf("back", "go back", "peeche", "piche", "home", "go home", "ghar", "scroll down", "scroll up", "pause", "pause music", "play music")
+        if (!isSimple) return null
+        val res = handleSingle(context, lower, rawTask, screenW, screenH)
+        return if (res.length() > 0) res else null
+    }
+
+    private fun setTorch(context: Context, on: Boolean): Boolean = runCatching {
+        val cm = context.getSystemService(CameraManager::class.java) ?: return false
+        val id = cm.cameraIdList.firstOrNull {
+            cm.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+        } ?: return false
+        cm.setTorchMode(id, on)
+        true
+    }.getOrDefault(false)
+
+    private fun adjustVolume(context: Context, direction: Int) {
+        context.getSystemService(AudioManager::class.java)
+            ?.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, AudioManager.FLAG_SHOW_UI)
+    }
+
+    private fun mediaKey(context: Context, code: Int) {
+        val am = context.getSystemService(AudioManager::class.java) ?: return
+        am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+        am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
     }
 
     private fun findNodeCenter(query: String, w: Int, h: Int): Pair<Int, Int>? {
