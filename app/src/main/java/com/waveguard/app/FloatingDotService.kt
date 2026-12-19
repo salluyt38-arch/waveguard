@@ -411,7 +411,7 @@ class FloatingDotService : Service() {
             override fun onPartialResults(partialResults: Bundle?) {}
             override fun onEvent(eventType: Int, params: Bundle?) {}
             override fun onError(error: Int) {
-                if (!destroyed && PowerPrefs.micOn(this) && !busy) {
+                if (!destroyed && PowerPrefs.micOn(this@FloatingDotService) && !busy) {
                     main.postDelayed({ listenLoop() }, 600)
                 }
             }
