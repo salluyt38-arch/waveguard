@@ -159,9 +159,11 @@ internal class VisionAgent(private val settings: VisionConfig.Settings) {
         if (active == Provider.HUGGINGFACE) {
             val candidates = listOf(
                 model,
-                "Qwen/Qwen2.5-VL-7B-Instruct",
-                "Qwen/Qwen2.5-VL-32B-Instruct",
-                "meta-llama/Llama-3.2-11B-Vision-Instruct"
+                "Qwen/Qwen3-VL-8B-Instruct",
+                "google/gemma-4-31B-it",
+                "google/gemma-4-26B-A4B-it",
+                "google/gemma-3-4b-it",
+                "Qwen/Qwen3.5-9B"
             ).distinct()
             var lastError: Exception? = null
             for (m in candidates) {
