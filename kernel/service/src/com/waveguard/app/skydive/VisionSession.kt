@@ -6,7 +6,11 @@ import android.graphics.Bitmap
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
+import android.media.AudioFormat
+import android.media.AudioManager
+import android.media.AudioRecord
 import android.media.ImageReader
+import android.media.MediaRecorder
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Bundle
@@ -17,6 +21,7 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.util.Log
+import android.view.KeyEvent
 import com.waveguard.app.VisionConfig
 import kotlinx.coroutines.*
 import org.json.JSONObject
@@ -79,16 +84,29 @@ internal class VisionSession(
                     return@launch
                 }
                 var armed = false
+                val am = owner.getSystemService(AudioManager::class.java)
                 while (!closed) {
+                    val wasMusicPlaying = am?.isMusicActive == true
+                    if (!armed && wasMusicPlaying) {
+                        if (!waitForSpeech()) break
+                    }
                     val heard = listenForCommand()
                     if (closed) break
                     if (heard.isNullOrBlank()) {
+                        if (wasMusicPlaying && am?.isMusicActive == false) {
+                            am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY))
+                            am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY))
+                        }
                         delay(200)
                         continue
                     }
                     val cmd = extractWakeCommand(heard, armed)
                     if (cmd == null) {
                         armed = false
+                        if (wasMusicPlaying && am?.isMusicActive == false) {
+                            am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY))
+                            am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY))
+                        }
                         continue
                     }
                     if (cmd.isEmpty()) {
@@ -103,6 +121,12 @@ internal class VisionSession(
                     val epoch = owner.generation
                     if (epoch >= 0) dispatchSync("skydive_label", JSONObject().put("text", "Sallu: $cmd"), epoch)
                     runLoop(cmd)
+                    val lowerCmd = cmd.lowercase()
+                    if (wasMusicPlaying && !lowerCmd.contains("pause") && !lowerCmd.contains("mute") &&
+                        !lowerCmd.contains("stop") && am?.isMusicActive == false) {
+                        am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY))
+                        am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY))
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -110,6 +134,45 @@ internal class VisionSession(
                 Log.w("WaveGuard", "Vision session failed", e)
                 finish(e.message ?: "Vision session failed")
             }
+        }
+    }
+
+    @Suppress("MissingPermission")
+    private suspend fun waitForSpeech(): Boolean {
+        val sampleRate = 16000
+        val minBuf = AudioRecord.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+            .coerceAtLeast(3200)
+        val rec = try {
+            AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, sampleRate,
+                AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, minBuf)
+        } catch (_: Exception) {
+            return true
+        }
+        if (rec.state != AudioRecord.STATE_INITIALIZED) {
+            rec.release()
+            return true
+        }
+        val buf = ShortArray(1600)
+        try {
+            rec.startRecording()
+            while (!closed) {
+                val n = rec.read(buf, 0, buf.size)
+                if (n > 0) {
+                    var peak = 0
+                    for (i in 0 until n) {
+                        val v = kotlin.math.abs(buf[i].toInt())
+                        if (v > peak) peak = v
+                    }
+                    if (peak > 1500) return true
+                }
+                delay(40)
+            }
+            return false
+        } catch (_: Exception) {
+            return true
+        } finally {
+            runCatching { rec.stop() }
+            rec.release()
         }
     }
 
