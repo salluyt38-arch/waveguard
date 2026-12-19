@@ -39,7 +39,7 @@ internal class VisionAgent(private val settings: VisionConfig.Settings) {
         return diff * 100 >= thumb.size
     }
 
-    fun nextActions(task: String, bitmap: Bitmap, changed: Boolean): JSONArray {
+    fun nextActions(task: String, bitmap: Bitmap, changed: Boolean, uiTree: String = ""): JSONArray {
         val jpeg = ByteArrayOutputStream().use { out ->
             bitmap.compress(Bitmap.CompressFormat.JPEG, 80, out)
             Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
@@ -54,12 +54,14 @@ internal class VisionAgent(private val settings: VisionConfig.Settings) {
             append("Task: ").append(task)
             append("\nSize: ").append(bitmap.width).append('x').append(bitmap.height)
             append("\nChanged: ").append(changed)
+            if (uiTree.isNotBlank()) append("\nVisible UI Elements (0..1000 coords):\n").append(uiTree)
             if (history.isNotEmpty()) append("\nHistory:\n").append(history.joinToString("\n"))
         }
         val active = if (settings.provider == Provider.AUTO) VisionConfig.detectProvider(settings.apiKey) else settings.provider
         val raw = when (active) {
             Provider.GEMINI -> callGemini(systemPrompt, userText, jpeg)
             Provider.ANTHROPIC -> callAnthropic(systemPrompt, userText, jpeg)
+            Provider.DEEPSEEK -> callDeepSeekText(systemPrompt, userText)
             else -> callOpenAiWithFallback(active, systemPrompt, userText, jpeg)
         }
         val trimmed = raw.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
@@ -140,6 +142,17 @@ internal class VisionAgent(private val settings: VisionConfig.Settings) {
         return res.getJSONArray("content").getJSONObject(0).getString("text")
     }
 
+    private fun callDeepSeekText(system: String, userText: String): String {
+        val base = settings.baseUrl.takeIf { it.contains("deepseek") }?.trimEnd('/') ?: Provider.DEEPSEEK.defaultUrl
+        val model = settings.model.takeIf { it.contains("deepseek") } ?: Provider.DEEPSEEK.defaultModel
+        val messages = JSONArray()
+            .put(JSONObject().put("role", "system").put("content", system))
+            .put(JSONObject().put("role", "user").put("content", userText))
+        val body = JSONObject().put("model", model).put("temperature", 0.1).put("messages", messages)
+        val res = postJson("$base/chat/completions", body, mapOf("Authorization" to "Bearer ${settings.apiKey}"))
+        return res.getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content")
+    }
+
     private fun callOpenAiWithFallback(active: Provider, system: String, userText: String, jpegBase64: String): String {
         val base = settings.baseUrl.ifBlank { active.defaultUrl }.trimEnd('/')
         val model = settings.model.ifBlank { active.defaultModel }
@@ -147,7 +160,7 @@ internal class VisionAgent(private val settings: VisionConfig.Settings) {
             callOpenAi(base, model, system, userText, jpegBase64)
         } catch (e: Exception) {
             if (settings.provider == Provider.AUTO && active == Provider.OPENAI && e.message?.contains("HTTP 401") == true) {
-                callOpenAi(Provider.DEEPSEEK.defaultUrl, Provider.DEEPSEEK.defaultModel, system, userText, jpegBase64)
+                callDeepSeekText(system, userText)
             } else throw e
         }
     }

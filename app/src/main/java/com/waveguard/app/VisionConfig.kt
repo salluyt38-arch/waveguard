@@ -60,7 +60,7 @@ class VisionConfig(context: Context) {
                 k.startsWith("gsk_") -> Provider.GROQ
                 k.startsWith("sk-ant-") -> Provider.ANTHROPIC
                 k.startsWith("sk-proj-") || k.startsWith("sk-svcacct-") -> Provider.OPENAI
-                k.startsWith("sk-") && k.length in 30..40 && k.substring(3).all { it in '0'..'9' || it in 'a'..'f' } -> Provider.DEEPSEEK
+                k.startsWith("sk-") && k.length >= 20 && k.substring(3).all { it in '0'..'9' || it in 'a'..'f' } -> Provider.DEEPSEEK
                 k.startsWith("sk-") -> Provider.OPENAI
                 else -> Provider.GEMINI
             }

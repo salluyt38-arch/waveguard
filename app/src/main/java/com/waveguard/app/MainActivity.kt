@@ -319,6 +319,8 @@ class MainActivity : ComponentActivity() {
                     return@setPositiveButton
                 }
                 vision.save(p, key, urlInput.text.toString(), modelInput.text.toString())
+                val detected = if (p == VisionConfig.Provider.AUTO) VisionConfig.detectProvider(key) else p
+                Toast.makeText(this, "Saved: ${detected.label}", Toast.LENGTH_SHORT).show()
                 accessDenied = false
                 if (page == Page.SIGN_IN) show(if (setup.getBoolean("finished", false)) Page.HOME else Page.ACCESS)
                 else refresh()

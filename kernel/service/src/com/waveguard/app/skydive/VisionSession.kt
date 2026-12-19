@@ -120,8 +120,12 @@ internal class VisionSession(
             }
             main.post { if (!closed) owner.frame(epoch, System.currentTimeMillis(), w, h) }
             val changed = agent.screenChanged(bitmap)
+            val uiTree = runCatching {
+                val bounds = owner.resources.displayMetrics
+                SkydiveWindows.instance?.dumpUiTree(bounds.widthPixels, bounds.heightPixels).orEmpty()
+            }.getOrDefault("")
             val actions = try {
-                agent.nextActions(task, bitmap, changed)
+                agent.nextActions(task, bitmap, changed, uiTree)
             } finally {
                 bitmap.recycle()
             }

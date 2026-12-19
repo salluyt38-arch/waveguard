@@ -108,6 +108,35 @@ class SkydiveWindows : AccessibilityService() {
         return Target(focused.id, pkg, all.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }?.id,
             field?.takeIf { it.isEditable }, input)
     }
+
+    fun dumpUiTree(screenW: Int, screenH: Int): String {
+        val root = windows.firstOrNull { it.isFocused }?.root ?: rootInActiveWindow ?: return ""
+        val sb = StringBuilder()
+        val rect = android.graphics.Rect()
+        fun walk(node: AccessibilityNodeInfo?, depth: Int) {
+            if (node == null || sb.length > 6000 || depth > 14) return
+            if (node.isVisibleToUser) {
+                val label = (node.text ?: node.contentDescription)?.toString()?.trim()?.replace("\n", " ")
+                val clickable = node.isClickable
+                val editable = node.isEditable
+                if (!label.isNullOrEmpty() || clickable || editable) {
+                    node.getBoundsInScreen(rect)
+                    val cx = ((rect.centerX().coerceIn(0, screenW) * 1000) / screenW.coerceAtLeast(1))
+                    val cy = ((rect.centerY().coerceIn(0, screenH) * 1000) / screenH.coerceAtLeast(1))
+                    sb.append("- ")
+                    if (!label.isNullOrEmpty()) sb.append('"').append(label.take(60)).append('"')
+                    else sb.append(node.className?.toString()?.substringAfterLast('.') ?: "View")
+                    sb.append(" (x=").append(cx).append(",y=").append(cy).append(')')
+                    if (clickable) sb.append(" [click]")
+                    if (editable) sb.append(" [input]")
+                    sb.append('\n')
+                }
+            }
+            for (i in 0 until node.childCount) walk(node.getChild(i), depth + 1)
+        }
+        walk(root, 0)
+        return sb.toString()
+    }
 }
 
 // Match specific panel contents because System UI also owns confirmation dialogs.
