@@ -266,6 +266,18 @@ class MainActivity : ComponentActivity() {
         return false
     }
 
+    private fun showHistory() {
+        val items = CommandHistory.list(this)
+        val body = if (items.isEmpty()) "No commands yet." else items.joinToString("\n\n")
+        dialog?.dismiss()
+        dialog = AlertDialog.Builder(this)
+            .setTitle("Command History")
+            .setMessage(body)
+            .setPositiveButton(android.R.string.ok, null)
+            .setNeutralButton("Clear") { _, _ -> CommandHistory.clear(this) }
+            .show()
+    }
+
     private fun configureVision() {
         val current = vision.load()
         val pad = dp(20)
@@ -486,6 +498,10 @@ class MainActivity : ComponentActivity() {
         }
         options.menu.add("AI Provider (API Key)").setOnMenuItemClickListener {
             configureVision()
+            true
+        }
+        options.menu.add("Command History").setOnMenuItemClickListener {
+            showHistory()
             true
         }
         options.menu.add(R.string.sign_out).setOnMenuItemClickListener {

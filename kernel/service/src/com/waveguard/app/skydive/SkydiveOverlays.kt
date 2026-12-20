@@ -10,7 +10,11 @@ import org.json.JSONObject
 import kotlin.math.roundToInt
 
 /** The cursor, ink and messages never intercept user touches. */
-internal class SkydiveOverlays(private val ax: SkydiveWindows, announcementMs: Long) : AutoCloseable {
+internal class SkydiveOverlays(
+    private val ax: SkydiveWindows,
+    announcementMs: Long,
+    private val onMicToggle: (() -> Boolean)? = null,
+) : AutoCloseable {
     private val wm = ax.getSystemService(WindowManager::class.java)!!
     private fun dp(v: Int) = (v * ax.resources.displayMetrics.density).roundToInt()
     private fun layout(w: Int, h: Int, flags: Int) = WindowManager.LayoutParams(w, h, TYPE_ACCESSIBILITY_OVERLAY,
@@ -32,9 +36,40 @@ internal class SkydiveOverlays(private val ax: SkydiveWindows, announcementMs: L
         addView(banner, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL)
             .apply { setMargins(dp(16), topInset + dp(8), dp(16), dp(48)) })
     }
+    private val micButton = if (onMicToggle != null) TextView(ax).apply {
+        text = "Mic ON"
+        textSize = 12f
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        setTextColor(Color.WHITE)
+        gravity = Gravity.CENTER
+        setPadding(dp(12), dp(8), dp(12), dp(8))
+        background = GradientDrawable().apply {
+            setColor(0xd91d4ed8.toInt())
+            cornerRadius = dp(20).toFloat()
+            setStroke(maxOf(1, dp(1)), 0x66ffffff)
+        }
+        setOnClickListener {
+            val muted = onMicToggle.invoke()
+            updateMicUi(muted)
+        }
+    } else null
+
+    private fun updateMicUi(muted: Boolean) {
+        val btn = micButton ?: return
+        btn.text = if (muted) "Mic OFF" else "Mic ON"
+        (btn.background as? GradientDrawable)?.setColor(if (muted) 0xd94b5563.toInt() else 0xd91d4ed8.toInt())
+    }
+
     init {
         pointer.connecting()
         wm.addView(layer, layout(MATCH_PARENT, MATCH_PARENT, FLAG_NOT_TOUCHABLE or FLAG_KEEP_SCREEN_ON))
+        micButton?.let { btn ->
+            val lp = layout(WRAP_CONTENT, WRAP_CONTENT, 0).apply {
+                gravity = Gravity.END or Gravity.CENTER_VERTICAL
+                x = dp(8)
+            }
+            wm.addView(btn, lp)
+        }
     }
 
     fun connected(voice: Boolean) {
@@ -101,5 +136,6 @@ internal class SkydiveOverlays(private val ax: SkydiveWindows, announcementMs: L
     override fun close() {
         targetChanged(false)
         if (layer.parent != null) wm.removeViewImmediate(layer)
+        micButton?.let { if (it.parent != null) wm.removeViewImmediate(it) }
     }
 }

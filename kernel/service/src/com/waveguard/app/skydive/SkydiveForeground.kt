@@ -72,12 +72,13 @@ class SkydiveForeground : android.app.Service() {
         registerReceiver(locked, IntentFilter(Intent.ACTION_SCREEN_OFF), RECEIVER_NOT_EXPORTED)
         try {
             screen = ax.getSystemService(WindowManager::class.java)!!.maximumWindowMetrics.bounds
-            controls = SkydiveOverlays(ax, timing.getJSONObject("overlay").getLong("announcementMs"))
+            val visionSettings = com.waveguard.app.VisionConfig(this).load()
+            controls = SkydiveOverlays(ax, timing.getJSONObject("overlay").getLong("announcementMs"),
+                if (visionSettings != null && task.isEmpty()) ({ vision?.toggleMic() == true }) else null)
             gesture = SkydiveGesture(ax, screen, controls!!, timing.getJSONObject("input").getLong("skydiveHoldMs"))
             MainActivity.update(getString(R.string.connecting))
             StartWidget.refresh(this)
             check(ax.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME))
-            val visionSettings = com.waveguard.app.VisionConfig(this).load()
             if (visionSettings != null) {
                 vision = VisionSession(this, task, projection, captureSize(), visionSettings).also { it.start() }
                 main.postDelayed(deadline, handshake.toLong())

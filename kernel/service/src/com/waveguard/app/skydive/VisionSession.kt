@@ -22,6 +22,7 @@ import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.util.Log
 import android.view.KeyEvent
+import com.waveguard.app.CommandHistory
 import com.waveguard.app.VisionConfig
 import kotlinx.coroutines.*
 import org.json.JSONObject
@@ -48,6 +49,15 @@ internal class VisionSession(
     @Volatile private var ttsReady = false
     @Volatile private var closed = false
     @Volatile private var interrupted = false
+    @Volatile private var micMuted = false
+
+    fun toggleMic(): Boolean {
+        micMuted = !micMuted
+        if (micMuted) {
+            main.post { recognizer?.cancel(); recognizer?.destroy(); recognizer = null }
+        }
+        return micMuted
+    }
 
     private fun speak(text: String) {
         if (closed || !ttsReady || text.isBlank()) return
@@ -85,7 +95,11 @@ internal class VisionSession(
                 }
                 var armed = false
                 val am = owner.getSystemService(AudioManager::class.java)
-                while (!closed) {
+                while (!closed && !micMuted) {
+                    if (micMuted) {
+                        delay(150)
+                        continue
+                    }
                     val wasMusicPlaying = am?.isMusicActive == true
                     if (!armed && wasMusicPlaying) {
                         if (!waitForSpeech(highThreshold = true)) break
@@ -160,7 +174,7 @@ internal class VisionSession(
         val buf = ShortArray(1600)
         try {
             rec.startRecording()
-            while (!closed) {
+            while (!closed && !micMuted) {
                 val n = rec.read(buf, 0, buf.size)
                 if (n > 0) {
                     var peak = 0
@@ -216,6 +230,8 @@ internal class VisionSession(
             })
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "hi-IN")
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
             }
             sr.startListening(intent)
@@ -276,6 +292,7 @@ internal class VisionSession(
                 val name = action.optString("name")
                 if (name == "done") {
                     val summary = action.optString("text").ifBlank { "Done" }
+                    CommandHistory.add(owner, task, summary)
                     dispatchSync("skydive_label", JSONObject().put("text", summary), epoch)
                     speak(summary)
                     delay(800)
