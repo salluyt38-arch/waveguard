@@ -437,7 +437,7 @@ internal object LocalAgent {
                     if (cleanedTarget.isEmpty()) {
                         out.put(JSONObject().put("name", "done").put("text", "Opened $appLabel"))
                     } else {
-                        out.put(JSONObject().put("name", "wait").put("ms", 900))
+                        out.put(JSONObject().put("name", "wait").put("ms", 1600))
                         out.put(JSONObject().put("name", "click_text").put("text", cleanedTarget))
                         out.put(JSONObject().put("name", "done").put("text", "Opened $cleanedTarget in $appLabel"))
                     }
@@ -539,6 +539,20 @@ internal object LocalAgent {
         return if (res % 1.0 == 0.0) res.toLong().toString() else String.format(Locale.US, "%.2f", res)
     }
 
+    fun startActivitySafe(context: Context, intent: Intent): Boolean = runCatching {
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val host = SkydiveWindows.instance ?: context
+        if (android.os.Build.VERSION.SDK_INT >= 34) {
+            val opts = android.app.ActivityOptions.makeBasic()
+                .setPendingIntentBackgroundActivityStartMode(android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+                .toBundle()
+            runCatching { host.startActivity(intent, opts) }.getOrElse { host.startActivity(intent) }
+        } else {
+            host.startActivity(intent)
+        }
+        true
+    }.getOrDefault(false)
+
     fun launchApp(context: Context, query: String): Boolean {
         val pm = context.packageManager
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
@@ -560,19 +574,27 @@ internal object LocalAgent {
             it.activityInfo.packageName.lowercase().contains(expanded)
         } ?: return false
         val launch = pm.getLaunchIntentForPackage(match.activityInfo.packageName) ?: return false
-        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(launch)
-        return true
+        return startActivitySafe(context, launch)
     }
 
     private fun findMentionedApp(context: Context, sentence: String): Pair<String, String>? {
         val pm = context.packageManager
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val words = sentence.lowercase().split(Regex("[^a-z0-9]+")).filter { it.length >= 3 }.toSet()
+        val stopWords = setOf(
+            "open", "launch", "start", "play", "video", "app", "apps", "chat", "note", "notes",
+            "file", "files", "music", "song", "search", "call", "phone", "photo", "mere", "meri",
+            "karo", "kholo", "chalao", "chala", "chalaao", "dikhao", "bhejo", "lagao", "please", "bhai"
+        )
+        val words = sentence.lowercase().split(Regex("[^a-z0-9]+"))
+            .filter { it.length >= 3 && it !in stopWords }.toSet()
         if (words.isEmpty()) return null
-        val match = pm.queryIntentActivities(intent, PackageManager.MATCH_ALL).firstOrNull { info ->
+        val apps = pm.queryIntentActivities(intent, PackageManager.MATCH_ALL)
+        val match = apps.firstOrNull { info ->
             val label = info.loadLabel(pm).toString().lowercase().replace(Regex("[^a-z0-9]"), "")
-            label.length >= 3 && words.any { label == it || label.contains(it) }
+            label.length >= 3 && words.any { label == it }
+        } ?: apps.firstOrNull { info ->
+            val label = info.loadLabel(pm).toString().lowercase().replace(Regex("[^a-z0-9]"), "")
+            label.length >= 3 && words.any { label.contains(it) }
         } ?: return null
         return match.loadLabel(pm).toString().lowercase() to match.activityInfo.packageName
     }
@@ -580,9 +602,7 @@ internal object LocalAgent {
     private fun launchMentionedApp(context: Context, sentence: String): Boolean {
         val (_, pkg) = findMentionedApp(context, sentence) ?: return false
         val launch = context.packageManager.getLaunchIntentForPackage(pkg) ?: return false
-        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(launch)
-        return true
+        return startActivitySafe(context, launch)
     }
 
     private fun setTorch(context: Context, on: Boolean): Boolean = runCatching {

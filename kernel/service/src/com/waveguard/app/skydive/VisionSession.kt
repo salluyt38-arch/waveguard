@@ -56,6 +56,7 @@ internal class VisionSession(
     @Volatile private var closed = false
     @Volatile private var interrupted = false
     @Volatile private var micMuted = false
+    @Volatile private var pauseVoiceLoop = false
 
     fun toggleMic(): Boolean {
         micMuted = !micMuted
@@ -118,7 +119,7 @@ internal class VisionSession(
                     }
                 }
                 while (!closed) {
-                    if (micMuted) {
+                    if (micMuted || pauseVoiceLoop) {
                         delay(150)
                         continue
                     }
@@ -127,8 +128,9 @@ internal class VisionSession(
                     if (!armed) {
                         if (!waitForSpeech(highThreshold = wasMusicPlaying)) break
                     }
+                    if (micMuted || pauseVoiceLoop) continue
                     val heard = listenForCommand()
-                    if (closed) break
+                    if (closed || pauseVoiceLoop) continue
                     if (heard.isNullOrBlank()) {
                         if (wasMusicPlaying && am?.isMusicActive == false && taskJob?.isActive != true) {
                             am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY))
@@ -210,7 +212,7 @@ internal class VisionSession(
         val buf = ShortArray(800)
         try {
             rec.startRecording()
-            while (!closed && !micMuted) {
+            while (!closed && !micMuted && !pauseVoiceLoop) {
                 val n = rec.read(buf, 0, buf.size)
                 if (n > 0) {
                     var peak = 0
@@ -378,13 +380,19 @@ internal class VisionSession(
     }
 
     private suspend fun askFinancialPermission(desc: String, epoch: Long): Boolean {
-        val prompt = "Confirm: $desc? Say Yes or No"
-        dispatchSync("skydive_label", JSONObject().put("text", prompt), epoch)
-        speak(prompt)
-        delay(400)
-        waitTtsFinish()
-        val reply = listenForCommand()?.lowercase().orEmpty()
-        return Regex("\\b(?:yes|yeah|yep|haan|ha|karo|confirm|ok|okay|pay|send)\\b").containsMatchIn(reply)
+        pauseVoiceLoop = true
+        main.post { recognizer?.cancel(); recognizer?.destroy(); recognizer = null }
+        return try {
+            val prompt = "Confirm: $desc? Say Yes or No"
+            dispatchSync("skydive_label", JSONObject().put("text", prompt), epoch)
+            speak(prompt)
+            delay(400)
+            waitTtsFinish()
+            val reply = listenForCommand()?.lowercase().orEmpty()
+            Regex("\\b(?:yes|yeah|yep|haan|ha|karo|confirm|ok|okay|pay|send)\\b").containsMatchIn(reply)
+        } finally {
+            pauseVoiceLoop = false
+        }
     }
 
     private fun parseShorthandAction(raw: String): JSONObject? {
@@ -435,13 +443,11 @@ internal class VisionSession(
             "type" -> dispatchSync("type_text", JSONObject().put("text", a.optString("text")), epoch)
             "key" -> dispatchSync("press_key", JSONObject().put("key", a.optString("key")), epoch)
             "launch" -> LocalAgent.launchApp(owner, a.optString("app"))
-            "open_url" -> runCatching {
+            "open_url" -> run {
                 val raw = a.optString("url").trim()
                 val full = if (raw.contains("://") || raw.startsWith("tel:") || raw.startsWith("mailto:")) raw else "https://$raw"
-                owner.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(full))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                true
-            }.getOrDefault(false)
+                LocalAgent.startActivitySafe(owner, Intent(Intent.ACTION_VIEW, android.net.Uri.parse(full)))
+            }
             else -> false
         }
     }

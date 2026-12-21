@@ -9,8 +9,8 @@ android {
         applicationId = "com.waveguard.app"
         minSdk = 33
         targetSdk = 37
-        versionCode = 26
-        versionName = "0.2.6"
+        versionCode = 27
+        versionName = "0.2.7"
         ndk { abiFilters += "arm64-v8a" }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
