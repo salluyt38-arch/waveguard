@@ -53,6 +53,7 @@ internal class VisionSession(
     private var recognizer: SpeechRecognizer? = null
     private var tts: TextToSpeech? = null
     @Volatile private var ttsReady = false
+    @Volatile private var ttsPending = false
     @Volatile private var closed = false
     @Volatile private var interrupted = false
     @Volatile private var micMuted = false
@@ -68,7 +69,9 @@ internal class VisionSession(
 
     private fun speak(text: String) {
         if (closed || !ttsReady || text.isBlank()) return
+        ttsPending = true
         main.post {
+            ttsPending = false
             if (!closed && ttsReady) tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "wg")
         }
     }
@@ -125,13 +128,13 @@ internal class VisionSession(
                     }
                     waitTtsFinish()
                     val wasMusicPlaying = am?.isMusicActive == true
-                    if (!armed) {
-                        if (!waitForSpeech(highThreshold = wasMusicPlaying)) break
+                    if (!armed && wasMusicPlaying) {
+                        if (!waitForSpeech(highThreshold = true)) break
                     }
                     if (micMuted || pauseVoiceLoop) continue
-                    val heard = listenForCommand()
+                    val candidates = listenForCandidates()
                     if (closed || pauseVoiceLoop) continue
-                    if (heard.isNullOrBlank()) {
+                    if (candidates.isEmpty()) {
                         if (wasMusicPlaying && am?.isMusicActive == false && taskJob?.isActive != true) {
                             am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY))
                             am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY))
@@ -140,7 +143,7 @@ internal class VisionSession(
                         delay(150)
                         continue
                     }
-                    val cmd = extractWakeCommand(heard, armed)
+                    val cmd = candidates.firstNotNullOfOrNull { extractWakeCommand(it, armed) }
                     if (cmd == null) {
                         armed = false
                         if (wasMusicPlaying && am?.isMusicActive == false && taskJob?.isActive != true) {
@@ -185,7 +188,7 @@ internal class VisionSession(
         while (!closed && waited < 3000) {
             val speaking = CompletableDeferred<Boolean>()
             main.post { speaking.complete(tts?.isSpeaking == true) }
-            if (!speaking.await()) break
+            if (!ttsPending && !speaking.await()) break
             delay(150)
             waited += 150
         }
@@ -243,11 +246,13 @@ internal class VisionSession(
         return heard.replace(Regex("(?i)^.*?(?:^|\\s)(?:hey|ok|hi|hello|अरे|हे)?\\s*(?:sallu|salu|salloo|saloo|shalu|shallo|सल्लू|सलू|सल्लु|शालू)(?:\\s|,|:)*"), "").trim()
     }
 
-    private suspend fun listenForCommand(): String? {
-        val result = CompletableDeferred<String?>()
+    private suspend fun listenForCommand(): String? = listenForCandidates().firstOrNull()
+
+    private suspend fun listenForCandidates(): List<String> {
+        val result = CompletableDeferred<Pair<List<String>, Int>>()
         main.post {
             if (closed || !SpeechRecognizer.isRecognitionAvailable(owner)) {
-                result.complete(null)
+                result.complete(emptyList<String>() to 0)
                 return@post
             }
             recognizer?.destroy()
@@ -260,22 +265,29 @@ internal class VisionSession(
                 override fun onEndOfSpeech() {}
                 override fun onPartialResults(partialResults: Bundle?) {}
                 override fun onEvent(eventType: Int, params: Bundle?) {}
-                override fun onError(error: Int) { if (!result.isCompleted) result.complete(null) }
+                override fun onError(error: Int) { if (!result.isCompleted) result.complete(emptyList<String>() to error) }
                 override fun onResults(results: Bundle?) {
-                    val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                    if (!result.isCompleted) result.complete(text)
+                    val list = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
+                    if (!result.isCompleted) result.complete(list to 0)
                 }
             })
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "hi-IN")
-                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
             }
             sr.startListening(intent)
         }
         return try {
-            withTimeoutOrNull(15_000) { result.await() }.also { if (it == null) delay(450) }
+            val pair = withTimeoutOrNull(15_000) { result.await() }
+            if (pair == null) {
+                delay(450)
+                emptyList()
+            } else {
+                if (pair.first.isEmpty() && pair.second == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) delay(600)
+                pair.first
+            }
         } finally {
             main.post { recognizer?.destroy(); recognizer = null }
         }

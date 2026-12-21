@@ -38,7 +38,6 @@ internal object LocalAgent {
             .filter { it.isNotEmpty() }
             .distinct()
             .sorted()
-            .take(200)
             .joinToString(", ")
     }
 
@@ -48,6 +47,9 @@ internal object LocalAgent {
             "जाओ" to "jao", "पर" to "per", "पे" to "pe", "को" to "ko", "भेजो" to "bhejo",
             "कॉल" to "call", "फोन" to "phone", "लगाओ" to "lagao", "मिलाओ" to "milao",
             "कैमरा" to "camera", "व्हाट्सएप" to "whatsapp", "यूट्यूब" to "youtube",
+            "इंस्टाग्राम" to "instagram", "टेलीग्राम" to "telegram", "स्नैपचैट" to "snapchat",
+            "पेटीएम" to "paytm", "गूगल पे" to "gpay", "फोनपे" to "phonepe", "अमेज़न" to "amazon",
+            "फ्लिपकार्ट" to "flipkart", "स्पॉटिफाई" to "spotify", "जीमेल" to "gmail", "मैप्स" to "maps",
             "सेटिंग्स" to "settings", "सेटिंग" to "settings", "क्रोम" to "chrome",
             "गैलरी" to "gallery", "फोटो" to "photo", "खींचो" to "khicho",
             "नीचे" to "neeche", "ऊपर" to "upar", "स्क्रॉल" to "scroll",
@@ -115,10 +117,7 @@ internal object LocalAgent {
         when {
             lower.contains("driving mode") -> {
                 adjustVolume(context, AudioManager.ADJUST_RAISE)
-                runCatching {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://maps.google.com"))
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                }
+                startActivitySafe(context, Intent(Intent.ACTION_VIEW, Uri.parse("https://maps.google.com")))
                 out.put(JSONObject().put("name", "done").put("text", "Driving mode on"))
                 return out
             }
@@ -174,12 +173,12 @@ internal object LocalAgent {
                 return out
             }
             lower.contains("wifi") || lower.contains("wi-fi") -> {
-                context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                startActivitySafe(context, Intent(Settings.ACTION_WIFI_SETTINGS))
                 out.put(JSONObject().put("name", "done").put("text", "Opening Wi-Fi settings"))
                 return out
             }
             lower.contains("bluetooth") -> {
-                context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                startActivitySafe(context, Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
                 out.put(JSONObject().put("name", "done").put("text", "Opening Bluetooth settings"))
                 return out
             }
@@ -244,7 +243,7 @@ internal object LocalAgent {
                     out.put(JSONObject().put("name", "done").put("text", "Playing music"))
                 } else {
                     val uri = Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(cleaned))
-                    context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    startActivitySafe(context, Intent(Intent.ACTION_VIEW, uri))
                     out.put(JSONObject().put("name", "done").put("text", "Playing $cleaned"))
                 }
                 return out
@@ -265,7 +264,7 @@ internal object LocalAgent {
                             else -> rawDigits
                         }
                         val uri = Uri.parse("https://wa.me/$waDigits?text=" + Uri.encode(text))
-                        context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        startActivitySafe(context, Intent(Intent.ACTION_VIEW, uri))
                         out.put(JSONObject().put("name", "wait").put("ms", 1400))
                         out.put(JSONObject().put("name", "click_text").put("text", "send"))
                         out.put(JSONObject().put("name", "done").put("text", "Sent to $who"))
@@ -287,8 +286,7 @@ internal object LocalAgent {
                     val intent = Intent(AlarmClock.ACTION_SET_TIMER)
                         .putExtra(AlarmClock.EXTRA_LENGTH, sec)
                         .putExtra(AlarmClock.EXTRA_SKIP_UI, false)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    runCatching { context.startActivity(intent) }
+                    startActivitySafe(context, intent)
                     out.put(JSONObject().put("name", "done").put("text", "Timer set"))
                     return out
                 }
@@ -304,8 +302,7 @@ internal object LocalAgent {
                     val intent = Intent(AlarmClock.ACTION_SET_ALARM)
                         .putExtra(AlarmClock.EXTRA_HOUR, hr.coerceIn(0, 23))
                         .putExtra(AlarmClock.EXTRA_MINUTES, min.coerceIn(0, 59))
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    runCatching { context.startActivity(intent) }
+                    startActivitySafe(context, intent)
                     out.put(JSONObject().put("name", "done").put("text", "Alarm set"))
                     return out
                 }
@@ -315,8 +312,7 @@ internal object LocalAgent {
                     Intent.ACTION_CALL else Intent.ACTION_DIAL
                 val digits = lower.replace(Regex("[^0-9+]"), "")
                 if (digits.length >= 3) {
-                    context.startActivity(Intent(callAction, Uri.parse("tel:$digits"))
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    startActivitySafe(context, Intent(callAction, Uri.parse("tel:$digits")))
                     out.put(JSONObject().put("name", "done").put("text", if (callAction == Intent.ACTION_CALL) "Calling" else "Opening dialer"))
                     return out
                 }
@@ -326,8 +322,7 @@ internal object LocalAgent {
                     val number = lookupContactNumber(context, who)
                     if (number != null) {
                         val cleanNum = number.replace(Regex("[^0-9+*#]"), "")
-                        context.startActivity(Intent(callAction, Uri.parse("tel:$cleanNum"))
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        startActivitySafe(context, Intent(callAction, Uri.parse("tel:$cleanNum")))
                         out.put(JSONObject().put("name", "done").put("text", if (callAction == Intent.ACTION_CALL) "Calling $who" else "Dialing $who"))
                         return out
                     }
@@ -370,7 +365,7 @@ internal object LocalAgent {
             val q = (ytMatch.groupValues[1].ifEmpty { ytMatch.groupValues[2] }).trim()
             if (q.isNotEmpty() && !listOf("open", "kholo", "chalaao", "per jao", "par jao").contains(q)) {
                 val uri = Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(q))
-                context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                startActivitySafe(context, Intent(Intent.ACTION_VIEW, uri))
                 out.put(JSONObject().put("name", "done").put("text", "Searching YouTube"))
                 return out
             }
@@ -381,11 +376,8 @@ internal object LocalAgent {
         if (mapMatch != null) {
             val place = mapMatch.groupValues[1].trim()
             val uri = Uri.parse("google.navigation:q=" + Uri.encode(place))
-            runCatching {
-                context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            }.onFailure {
-                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://maps.google.com/?q=" + Uri.encode(place)))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            if (!startActivitySafe(context, Intent(Intent.ACTION_VIEW, uri))) {
+                startActivitySafe(context, Intent(Intent.ACTION_VIEW, Uri.parse("https://maps.google.com/?q=" + Uri.encode(place))))
             }
             out.put(JSONObject().put("name", "done").put("text", "Opening maps"))
             return out
@@ -396,7 +388,7 @@ internal object LocalAgent {
             val q = googleMatch.groupValues[1].trim()
             if (q.isNotEmpty()) {
                 val uri = Uri.parse("https://www.google.com/search?q=" + Uri.encode(q))
-                context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                startActivitySafe(context, Intent(Intent.ACTION_VIEW, uri))
                 out.put(JSONObject().put("name", "done").put("text", "Searching Google"))
                 return out
             }
@@ -406,7 +398,7 @@ internal object LocalAgent {
         if (urlMatch != null) {
             val rawUrl = urlMatch.groupValues[1]
             val fullUrl = if (rawUrl.startsWith("http")) rawUrl else "https://$rawUrl"
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(fullUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            startActivitySafe(context, Intent(Intent.ACTION_VIEW, Uri.parse(fullUrl)))
             out.put(JSONObject().put("name", "wait").put("ms", 1200))
             return out
         }
@@ -463,6 +455,17 @@ internal object LocalAgent {
         if (typeMatch != null) {
             out.put(JSONObject().put("name", "type").put("text", typeMatch.groupValues[1].trim()))
             return out
+        }
+
+        // Universal screen-node fallback for natural commands like "mere ko wo khol do" or "<label> par click karo"
+        val screenTarget = lower
+            .replace(Regex("\\b(?:mere|meri|ko|wo|ye|yeh|is|us|par|per|pe|click|tap|dabao|dabaao|open|kholo|khol|do|karo|please)\\b"), " ")
+            .replace(Regex("\\s+"), " ").trim()
+        if (screenTarget.length >= 2) {
+            findNodeCenter(screenTarget, w, h)?.let { (x, y) ->
+                out.put(JSONObject().put("name", "click").put("x", x).put("y", y))
+                return out
+            }
         }
 
         val tapMatch = Regex("^(?:tap|click|press|select|hit|dabaao)\\s+(?:on\\s+)?(.+)$").find(lower)
@@ -572,6 +575,9 @@ internal object LocalAgent {
             it.loadLabel(pm).toString().lowercase().replace(Regex("[^a-z0-9]"), "").contains(expanded)
         } ?: apps.firstOrNull {
             it.activityInfo.packageName.lowercase().contains(expanded)
+        } ?: apps.firstOrNull {
+            val l = it.loadLabel(pm).toString().lowercase().replace(Regex("[^a-z0-9]"), "")
+            expanded.length >= 4 && l.length >= 4 && (l.startsWith(expanded.take(4)) || expanded.startsWith(l.take(4)))
         } ?: return false
         val launch = pm.getLaunchIntentForPackage(match.activityInfo.packageName) ?: return false
         return startActivitySafe(context, launch)

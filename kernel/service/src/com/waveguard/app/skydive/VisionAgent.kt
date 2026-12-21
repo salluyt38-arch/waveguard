@@ -83,10 +83,21 @@ internal class VisionAgent(private val settings: VisionConfig.Settings) {
         val cleaned = raw
             .replace(Regex("(?s)<think>.*?</think>"), "")
             .trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
-        val s = cleaned.indexOf('{')
-        val e = cleaned.lastIndexOf('}')
-        val slice = if (s >= 0 && e > s) cleaned.substring(s, e + 1) else cleaned
-        return runCatching { JSONObject(slice).optJSONArray("actions") }.getOrNull() ?: JSONArray()
+        val objStart = cleaned.indexOf('{')
+        val arrStart = cleaned.indexOf('[')
+        if (arrStart >= 0 && (objStart < 0 || arrStart < objStart)) {
+            val arrEnd = cleaned.lastIndexOf(']')
+            if (arrEnd > arrStart) {
+                runCatching { return JSONArray(cleaned.substring(arrStart, arrEnd + 1)) }
+            }
+        }
+        val slice = if (objStart >= 0 && cleaned.lastIndexOf('}') > objStart) {
+            cleaned.substring(objStart, cleaned.lastIndexOf('}') + 1)
+        } else cleaned
+        return runCatching {
+            val obj = JSONObject(slice)
+            obj.optJSONArray("actions") ?: if (obj.has("name")) JSONArray().put(obj) else null
+        }.getOrNull() ?: JSONArray()
     }
 
     private fun callGemini(system: String, userText: String, jpegBase64: String): String {
