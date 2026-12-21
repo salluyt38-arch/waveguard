@@ -216,7 +216,7 @@ class SkydiveForeground : android.app.Service() {
         val ime = ax.inputMethod ?: return false
         val info = ime.currentInputEditorInfo
         if (info != null && SkydiveEditor.sensitive(info.inputType)) return false
-        return ime.currentInputConnection?.commitText(text, 1, null) == true
+        return ime.currentInputConnection?.let { it.commitText(text, 1, null); true } ?: false
     }
 
     private fun performEnterDirect(): Boolean {
@@ -226,7 +226,7 @@ class SkydiveForeground : android.app.Service() {
         val targetAction = if (action != android.view.inputmethod.EditorInfo.IME_ACTION_NONE &&
             action != android.view.inputmethod.EditorInfo.IME_ACTION_UNSPECIFIED) action
         else android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
-        return ime.currentInputConnection?.performEditorAction(targetAction) == true
+        return ime.currentInputConnection?.let { it.performEditorAction(targetAction); true } ?: false
     }
 
     fun end(reason: String? = null, timedOut: Boolean = false, accessDenied: Boolean = false) {
