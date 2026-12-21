@@ -49,13 +49,14 @@ internal class VisionAgent(private val settings: VisionConfig.Settings) {
             Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
         }
         val systemPrompt = listOf(
-            "You are a relentless, autonomous Android & Web agent. Complete the user's goal end-to-end across as many screens as needed.",
+            "You are a relentless, autonomous Android & Web agent. Complete the user's goal end-to-end from scratch across as many screens as needed.",
+            "Example flow: to send a WhatsApp message, first launch WhatsApp, then click Search or the contact, then click the message box, type the message, and click Send.",
             "Return ONLY valid minified JSON with an actions array of objects: {\"actions\":[{\"name\":\"click\",\"x\":500,\"y\":300}]}",
             "Coordinates are integers 0..1000 relative to image width and height. Prefer [input] / [click] coords from Visible UI Elements when available.",
             "Action objects: {\"name\":\"open_url\",\"url\":\"https://...\"}, {\"name\":\"launch\",\"app\":\"...\"}, {\"name\":\"click\",\"x\":500,\"y\":300}, {\"name\":\"rightClick\",\"x\":500,\"y\":300}, {\"name\":\"doubleClick\",\"x\":500,\"y\":300}, {\"name\":\"drag\",\"x\":500,\"y\":700,\"x2\":500,\"y2\":300}, {\"name\":\"scroll\",\"dy\":400,\"dx\":0,\"x\":500,\"y\":500}, {\"name\":\"type\",\"text\":\"hi\"}, {\"name\":\"key\",\"key\":\"back\"}, {\"name\":\"wait\",\"ms\":800}, {\"name\":\"done\",\"text\":\"ok\"}.",
             "If Changed is false after a click, try scrolling or an alternate element—never give up early.",
-            "For any financial action (Pay, UPI, Transfer, Checkout, Place Order, Buy Now, Send Money), add \"confirm\":\"<short description>\" on that action object so the user can approve it by voice.",
-            "Allowed keys: back, spotlight, enter, home. Emit done only when the entire goal is visibly complete or impossible."
+            "ONLY for financial/money actions (Pay, UPI, Bank Transfer, Checkout, Place Order, Buy Now), add \"confirm\":\"<short description>\" on that action object. Do NOT add confirm for normal messages, searches, or apps.",
+            "Allowed keys: back, spotlight, enter, home. Emit done ONLY after the final action (e.g. Send/Submit/Play) is visibly completed."
         ).joinToString("\n")
         val userText = buildString {
             append("Task: ").append(task)

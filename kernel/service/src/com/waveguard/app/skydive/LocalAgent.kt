@@ -91,16 +91,19 @@ internal object LocalAgent {
     fun tryInstant(context: Context, rawTask: String, screenW: Int, screenH: Int): JSONArray? {
         val normalized = normalizeHindi(rawTask.trim())
         val lower = normalized.lowercase()
-        val instantKeywords = listOf(
-            "flashlight", "torch", "light on", "light off", "volume", "awaaz", "mute", "unmute",
-            "next song", "previous song", "pause", "play music", "screenshot", "lock", "recent",
-            "notification", "battery", "time", "samay", "date", "tarikh", "wifi", "wi-fi",
-            "bluetooth", "timer", "alarm", "vibrate", "ringtone", "paste", "back", "home",
-            "peeche", "ghar", "scroll down", "scroll up", "driving mode", "good night",
-            "screen padho", "kya likha hai"
+        // Never hijack multi-step / compound requests; let Vision AI execute them end-to-end.
+        if (lower.contains(" aur ") || lower.contains(" and ") || lower.contains(" then ") ||
+            lower.contains(" phir ") || lower.split(Regex("\\s+")).size > 5) return null
+        val instantExact = setOf(
+            "back", "go back", "peeche", "piche", "wapas", "home", "go home", "ghar",
+            "scroll down", "scroll up", "neeche", "upar", "pause", "rok", "mute", "unmute",
+            "vibrate", "screenshot", "lock", "lock screen", "phone lock", "recent apps", "recents",
+            "flashlight on", "flashlight off", "torch on", "torch off",
+            "volume up", "volume down", "awaaz badhao", "awaaz kam",
+            "battery", "battery kitni hai", "time", "time kya hua", "samay", "date", "aaj kya date hai"
         )
-        val looksLikeMath = Regex("\\d+\\s*(?:\\+|\\-|\\*|x|into|by|/|plus|minus|times)\\s*\\d+").containsMatchIn(lower)
-        if (!looksLikeMath && instantKeywords.none { lower.contains(it) }) return null
+        val looksLikeMath = Regex("^\\s*\\d+(?:\\.\\d+)?\\s*(?:\\+|\\-|\\*|x|into|by|/|plus|minus|times)\\s*\\d+(?:\\.\\d+)?\\s*$").matches(lower)
+        if (!looksLikeMath && lower !in instantExact) return null
         val res = handleSingle(context, lower, normalized, screenW, screenH)
         return if (res.length() > 0) res else null
     }
@@ -261,7 +264,9 @@ internal object LocalAgent {
                         }
                         val uri = Uri.parse("https://wa.me/$waDigits?text=" + Uri.encode(text))
                         context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                        out.put(JSONObject().put("name", "done").put("text", "WhatsApp ready for $who"))
+                        out.put(JSONObject().put("name", "wait").put("ms", 1400))
+                        out.put(JSONObject().put("name", "click_text").put("text", "send"))
+                        out.put(JSONObject().put("name", "done").put("text", "Sent to $who"))
                         return out
                     }
                 }
@@ -563,7 +568,7 @@ internal object LocalAgent {
         am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
     }
 
-    private fun findNodeCenter(query: String, w: Int, h: Int): Pair<Int, Int>? {
+    fun findNodeCenter(query: String, w: Int, h: Int): Pair<Int, Int>? {
         val ax = SkydiveWindows.instance ?: return null
         val root = ax.windows.firstOrNull { it.isFocused }?.root ?: ax.rootInActiveWindow ?: return null
         val q = query.lowercase()

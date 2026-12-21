@@ -330,7 +330,11 @@ internal class VisionSession(
                 }
                 val ok = executeAction(name, action, w, h, epoch)
                 agent.recordAction("$name -> ${if (ok) "ok" else "blocked"}")
-                delay(if (name == "click") 700 else 350)
+                delay(when (name) {
+                    "launch", "open_url" -> 1400L
+                    "click" -> 900L
+                    else -> 350L
+                })
             }
             delay(300)
         }
@@ -363,6 +367,15 @@ internal class VisionSession(
         fun sy(key: String) = (a.optInt(key, 500).coerceIn(0, 1000) * (h - 1)) / 1000
         return when (name) {
             "click" -> dispatchSync("click", JSONObject().put("x", sx("x")).put("y", sy("y")).put("mouse_button", "left"), epoch)
+            "click_text" -> {
+                val bounds = owner.getSystemService(android.view.WindowManager::class.java)!!.maximumWindowMetrics.bounds
+                val pos = LocalAgent.findNodeCenter(a.optString("text"), bounds.width(), bounds.height())
+                if (pos != null) {
+                    val px = (pos.first * (w - 1)) / 1000
+                    val py = (pos.second * (h - 1)) / 1000
+                    dispatchSync("click", JSONObject().put("x", px).put("y", py).put("mouse_button", "left"), epoch)
+                } else false
+            }
             "rightClick" -> dispatchSync("click", JSONObject().put("x", sx("x")).put("y", sy("y")).put("mouse_button", "right"), epoch)
             "doubleClick" -> {
                 val p = JSONObject().put("x", sx("x")).put("y", sy("y")).put("mouse_button", "left")
