@@ -57,11 +57,13 @@ internal object LocalAgent {
             "टॉर्च" to "torch", "फ्लैशलाइट" to "flashlight", "स्क्रीनशॉट" to "screenshot",
             "स्क्रीन" to "screen", "पढ़ो" to "padho", "क्या" to "kya", "लिखा" to "likha",
             "बैटरी" to "battery", "टाइम" to "time", "समय" to "samay", "तारीख" to "tarikh",
+            "टाइम" to "time", "समय" to "samay", "तारीख" to "tarikh", "नंबर" to "number", "डायल" to "dial",
             "वाईफाई" to "wifi", "ब्लूटूथ" to "bluetooth", "वॉल्यूम" to "volume",
             "आवाज़" to "awaaz", "बढ़ाओ" to "up", "कम" to "down", "म्यूट" to "mute",
             "पापा" to "papa", "मम्मी" to "mummy", "हाय" to "hi", "हेलो" to "hello",
             "लिखो" to "likho", "दबाओ" to "dabaao", "टाइमर" to "timer", "अलार्म" to "alarm",
-            "और" to "aur", "फिर" to "phir", "लॉक" to "lock", "नोटिफिकेशन" to "notification"
+            "और" to "aur", "फिर" to "phir", "लॉक" to "lock", "नोटिफिकेशन" to "notification",
+            "करो" to "karo", "से" to "se", "का" to "ka", "की" to "ki", "के" to "ke", "में" to "me"
         )
         var out = text
         for ((hi, en) in map) out = out.replace(hi, en)
@@ -309,21 +311,24 @@ internal object LocalAgent {
                 }
             }
             lower.contains("call") || lower.contains("phone lagao") || lower.contains("call lagao") -> {
+                val callAction = if (context.checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED)
+                    Intent.ACTION_CALL else Intent.ACTION_DIAL
                 val digits = lower.replace(Regex("[^0-9+]"), "")
                 if (digits.length >= 3) {
-                    context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$digits"))
+                    context.startActivity(Intent(callAction, Uri.parse("tel:$digits"))
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    out.put(JSONObject().put("name", "done").put("text", "Opening dialer"))
+                    out.put(JSONObject().put("name", "done").put("text", if (callAction == Intent.ACTION_CALL) "Calling" else "Opening dialer"))
                     return out
                 }
-                val who = lower.replace(Regex("\\b(?:call|phone|lagao|lgao|karo|milaao|milao|ko|par|per|pe|please)\\b"), " ")
+                val who = lower.replace(Regex("\\b(?:call|phone|dial|number|lagao|lgao|karo|milaao|milao|baat|karao|ko|ka|ki|ke|se|me|par|per|pe|please)\\b"), " ")
                     .replace(Regex("\\s+"), " ").trim()
                 if (who.isNotEmpty()) {
                     val number = lookupContactNumber(context, who)
                     if (number != null) {
-                        context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(number)))
+                        val cleanNum = number.replace(Regex("[^0-9+*#]"), "")
+                        context.startActivity(Intent(callAction, Uri.parse("tel:$cleanNum"))
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                        out.put(JSONObject().put("name", "done").put("text", "Dialing $who"))
+                        out.put(JSONObject().put("name", "done").put("text", if (callAction == Intent.ACTION_CALL) "Calling $who" else "Dialing $who"))
                         return out
                     }
                 }

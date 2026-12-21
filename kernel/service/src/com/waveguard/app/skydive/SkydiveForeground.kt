@@ -208,17 +208,23 @@ class SkydiveForeground : android.app.Service() {
     }
 
     private fun typeDirect(text: String): Boolean {
-        val node = ax.findFocus(android.view.accessibility.AccessibilityNodeInfo.FOCUS_INPUT)
-        if (node != null && node.isEditable && !node.isPassword && !SkydiveEditor.sensitive(node.inputType)) {
-            val args = Bundle().apply {
-                putCharSequence(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
+        val ime = ax.inputMethod
+        val info = ime?.currentInputEditorInfo
+        if (ime != null && ime.currentInputStarted && (info == null || !SkydiveEditor.sensitive(info.inputType))) {
+            val conn = ime.currentInputConnection
+            if (conn != null) {
+                conn.commitText(text, 1, null)
+                return true
             }
-            if (node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SET_TEXT, args)) return true
         }
-        val ime = ax.inputMethod ?: return false
-        val info = ime.currentInputEditorInfo
-        if (info != null && SkydiveEditor.sensitive(info.inputType)) return false
-        return ime.currentInputConnection?.let { it.commitText(text, 1, null); true } ?: false
+        val node = ax.findFocus(android.view.accessibility.AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
+        if (!node.isEditable || node.isPassword || SkydiveEditor.sensitive(node.inputType)) return false
+        val existing = if (node.isShowingHintText) "" else node.text?.toString().orEmpty()
+        val combined = if (existing.isEmpty()) text else "$existing$text"
+        val args = Bundle().apply {
+            putCharSequence(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, combined)
+        }
+        return node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SET_TEXT, args)
     }
 
     private fun performEnterDirect(): Boolean {

@@ -62,11 +62,43 @@ internal class SkydiveOverlays(
 
     init {
         pointer.connecting()
-        wm.addView(layer, layout(MATCH_PARENT, MATCH_PARENT, FLAG_NOT_TOUCHABLE or FLAG_KEEP_SCREEN_ON))
+        wm.addView(layer, layout(MATCH_PARENT, MATCH_PARENT, FLAG_NOT_TOUCHABLE))
         micButton?.let { btn ->
             val lp = layout(WRAP_CONTENT, WRAP_CONTENT, 0).apply {
-                gravity = Gravity.END or Gravity.CENTER_VERTICAL
+                gravity = Gravity.TOP or Gravity.END
                 x = dp(8)
+                y = ax.resources.displayMetrics.heightPixels / 2
+            }
+            var downX = 0f
+            var downY = 0f
+            var startX = 0
+            var startY = 0
+            var moved = false
+            btn.setOnTouchListener { v, ev ->
+                when (ev.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        downX = ev.rawX; downY = ev.rawY
+                        startX = lp.x; startY = lp.y
+                        moved = false
+                        true
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        val dx = (downX - ev.rawX).roundToInt()
+                        val dy = (ev.rawY - downY).roundToInt()
+                        if (kotlin.math.abs(dx) > dp(4) || kotlin.math.abs(dy) > dp(4)) moved = true
+                        if (moved) {
+                            lp.x = startX + dx
+                            lp.y = (startY + dy).coerceAtLeast(topInset)
+                            wm.updateViewLayout(v, lp)
+                        }
+                        true
+                    }
+                    MotionEvent.ACTION_UP -> {
+                        if (!moved) v.performClick()
+                        true
+                    }
+                    else -> false
+                }
             }
             wm.addView(btn, lp)
         }

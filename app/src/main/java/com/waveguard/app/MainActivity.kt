@@ -337,7 +337,6 @@ class MainActivity : ComponentActivity() {
                 if (page == Page.SIGN_IN) show(if (setup.getBoolean("finished", false)) Page.HOME else Page.ACCESS)
                 else refresh()
             }
-            .setNeutralButton("ChatGPT Login") { _, _ -> signIn() }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
@@ -535,6 +534,10 @@ class MainActivity : ComponentActivity() {
             needed.add(Manifest.permission.RECORD_AUDIO)
         if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED)
             needed.add(Manifest.permission.READ_CONTACTS)
+        if (checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED)
+            needed.add(Manifest.permission.CALL_PHONE)
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+            needed.add(Manifest.permission.POST_NOTIFICATIONS)
         if (needed.isNotEmpty()) requestPermissions(needed.toTypedArray(), MICROPHONE)
         else share()
     }

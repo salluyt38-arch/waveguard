@@ -102,8 +102,8 @@ internal class VisionSession(
                         continue
                     }
                     val wasMusicPlaying = am?.isMusicActive == true
-                    if (!armed && wasMusicPlaying) {
-                        if (!waitForSpeech(highThreshold = true)) break
+                    if (!armed) {
+                        if (!waitForSpeech(highThreshold = wasMusicPlaying)) break
                     }
                     val heard = listenForCommand()
                     if (closed) break
@@ -258,14 +258,15 @@ internal class VisionSession(
         LocalAgent.reset()
         agent.clearHistory()
         var step = 0
+        var emptyCount = 0
         while (!closed && step < 120) {
-            step++
             interrupted = false
             val bitmap = captureFrame()
             if (bitmap == null) {
                 delay(250)
                 continue
             }
+            step++
             val w = bitmap.width
             val h = bitmap.height
             val epoch = owner.generation
@@ -298,6 +299,18 @@ internal class VisionSession(
                     }
                 }
             }
+            if (actions.length() == 0) {
+                if (++emptyCount >= 3) {
+                    val msg = "Could not decide next step"
+                    CommandHistory.add(owner, task, msg)
+                    dispatchSync("skydive_label", JSONObject().put("text", msg), epoch)
+                    speak(msg)
+                    return
+                }
+                delay(400)
+                continue
+            }
+            emptyCount = 0
             for (i in 0 until actions.length()) {
                 if (closed) break
                 val action = actions.optJSONObject(i) ?: parseShorthandAction(actions.optString(i)) ?: continue
@@ -344,7 +357,8 @@ internal class VisionSession(
         val prompt = "Confirm: $desc? Say Yes or No"
         dispatchSync("skydive_label", JSONObject().put("text", prompt), epoch)
         speak(prompt)
-        delay(1800)
+        delay(400)
+        waitTtsFinish()
         val reply = listenForCommand()?.lowercase().orEmpty()
         return Regex("\\b(?:yes|yeah|yep|haan|ha|karo|confirm|ok|okay|pay|send)\\b").containsMatchIn(reply)
     }
@@ -399,7 +413,7 @@ internal class VisionSession(
             "launch" -> LocalAgent.launchApp(owner, a.optString("app"))
             "open_url" -> runCatching {
                 val raw = a.optString("url").trim()
-                val full = if (raw.startsWith("http")) raw else "https://$raw"
+                val full = if (raw.contains("://") || raw.startsWith("tel:") || raw.startsWith("mailto:")) raw else "https://$raw"
                 owner.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(full))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 true
