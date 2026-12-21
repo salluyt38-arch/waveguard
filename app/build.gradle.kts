@@ -9,9 +9,9 @@ android {
         applicationId = "com.waveguard.app"
         minSdk = 33
         targetSdk = 37
-        versionCode = 29
-        versionName = "0.2.9"
-        ndk { abiFilters += "arm64-v8a" }
+        versionCode = 30
+        versionName = "0.3.0"
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     sourceSets.named("main") {
@@ -34,9 +34,8 @@ android {
     }
     buildTypes {
         release {
-            isMinifyEnabled = true
-            isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            isMinifyEnabled = false
+            isShrinkResources = false
             if (releaseStore != null) signingConfig = signingConfigs.getByName("release")
         }
         debug { applicationIdSuffix = ".debug" }
