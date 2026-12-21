@@ -257,11 +257,6 @@ internal class VisionSession(
             val w = bitmap.width
             val h = bitmap.height
             val epoch = owner.generation
-            if (epoch < 0) {
-                bitmap.recycle()
-                delay(250)
-                continue
-            }
             main.post { if (!closed) owner.frame(epoch, System.currentTimeMillis(), w, h) }
             val actions = if (settings.provider == VisionConfig.Provider.LOCAL) {
                 bitmap.recycle()
@@ -378,6 +373,7 @@ internal class VisionSession(
     private suspend fun dispatchSync(method: String, params: JSONObject, epoch: Long): Boolean {
         val done = CompletableDeferred<Boolean>()
         params.put("input_window", epoch)
+        params.put("direct", true)
         main.post {
             if (closed) done.complete(false)
             else owner.dispatch(method, params) { ok -> done.complete(ok) }

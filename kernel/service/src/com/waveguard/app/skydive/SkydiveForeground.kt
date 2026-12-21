@@ -160,16 +160,26 @@ class SkydiveForeground : android.app.Service() {
             gesture?.cancel(p.optLong("gesture_id", -1))
             return done(true)
         }
+        val direct = p.optBoolean("direct", false)
         observe()
-        val window = target ?: return done(false)
-        if (p.optLong("input_window", -1) != generation || w == 0) return done(false)
+        val window = target
+        if (!direct) {
+            if (window == null || p.optLong("input_window", -1) != generation || w == 0) return done(false)
+        }
+        val cw = if (w > 0) w else captureSize().first
+        val ch = if (h > 0) h else captureSize().second
         // Shortcuts and typing can start an action without moving the pointer.
         if (method == "press_key" || method == "type_text") controls?.dismissGreeting()
         try {
             when (method) {
                 "skydive_label" -> done(controls?.announce(p.getString("text")) == true)
-                "skydive_ink" -> done(controls?.draw(p, w, h) == true)
-                "type_text" -> done(SkydiveEditor.apply(ax, window, p, p.getString("text")))
+                "skydive_ink" -> done(controls?.draw(p, cw, ch) == true)
+                "type_text" -> {
+                    val txt = p.getString("text")
+                    val ok = (window != null && SkydiveEditor.apply(ax, window, p, txt)) ||
+                        (direct && typeDirect(txt))
+                    done(ok)
+                }
                 "press_key" -> done(when (p.getString("key").lowercase()) {
                     "back","esc","escape","browser_back","browserback","alt+left" ->
                         ax.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
@@ -178,17 +188,45 @@ class SkydiveForeground : android.app.Service() {
                     "notifications" -> ax.performGlobalAction(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS)
                     "screenshot" -> ax.performGlobalAction(AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT)
                     "lock" -> ax.performGlobalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN)
+                    "enter","return" -> {
+                        val handled = window != null && SkydiveEditor.apply(ax, window, p, null)
+                        if (handled) true else performEnterDirect()
+                    }
                     "spotlight" -> {
                         val home = packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)
                         val pkg = home?.activityInfo?.packageName ?: return done(false)
                         ax.startActivity(Intent(Intent.ACTION_ALL_APPS).setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                         true
                     }
-                    else -> SkydiveEditor.apply(ax, window, p, null)
+                    else -> window != null && SkydiveEditor.apply(ax, window, p, null)
                 })
-                else -> gesture!!.apply(method, p, w, h, done)
+                else -> gesture!!.apply(method, p, cw, ch, done)
             }
         } catch (_: Exception) { done(false) }
+    }
+
+    private fun typeDirect(text: String): Boolean {
+        val node = ax.findFocus(android.view.accessibility.AccessibilityNodeInfo.FOCUS_INPUT)
+        if (node != null && node.isEditable && !node.isPassword && !SkydiveEditor.sensitive(node.inputType)) {
+            val args = Bundle().apply {
+                putCharSequence(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
+            }
+            if (node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SET_TEXT, args)) return true
+        }
+        val ime = ax.inputMethod ?: return false
+        val info = ime.currentInputEditorInfo
+        if (info != null && SkydiveEditor.sensitive(info.inputType)) return false
+        return ime.currentInputConnection?.commitText(text, 1, null) == true
+    }
+
+    private fun performEnterDirect(): Boolean {
+        val ime = ax.inputMethod ?: return false
+        val info = ime.currentInputEditorInfo ?: return false
+        val action = info.imeOptions and android.view.inputmethod.EditorInfo.IME_MASK_ACTION
+        val targetAction = if (action != android.view.inputmethod.EditorInfo.IME_ACTION_NONE &&
+            action != android.view.inputmethod.EditorInfo.IME_ACTION_UNSPECIFIED) action
+        else android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+        return ime.currentInputConnection?.performEditorAction(targetAction) == true
     }
 
     fun end(reason: String? = null, timedOut: Boolean = false, accessDenied: Boolean = false) {
