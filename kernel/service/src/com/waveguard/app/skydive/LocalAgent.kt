@@ -560,6 +560,15 @@ internal object LocalAgent {
         return if (res % 1.0 == 0.0) res.toLong().toString() else String.format(Locale.US, "%.2f", res)
     }
 
+    @Suppress("DEPRECATION")
+    fun screenBounds(context: Context): Rect {
+        val wm = context.getSystemService(android.view.WindowManager::class.java)!!
+        if (android.os.Build.VERSION.SDK_INT >= 30) return wm.maximumWindowMetrics.bounds
+        val pt = android.graphics.Point()
+        wm.defaultDisplay.getRealSize(pt)
+        return Rect(0, 0, pt.x, pt.y)
+    }
+
     fun startActivitySafe(context: Context, intent: Intent): Boolean = runCatching {
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val host = SkydiveWindows.instance ?: context

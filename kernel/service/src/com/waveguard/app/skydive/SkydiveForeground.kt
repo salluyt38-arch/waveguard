@@ -56,7 +56,11 @@ class SkydiveForeground : android.app.Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == "stop") { end(); stopSelf(); return START_NOT_STICKY }
         if (active != null) return START_NOT_STICKY
-        val projection = intent?.getParcelableExtra("projection", Intent::class.java)
+        val projection = if (Build.VERSION.SDK_INT >= 33) {
+            intent?.getParcelableExtra("projection", Intent::class.java)
+        } else {
+            @Suppress("DEPRECATION") intent?.getParcelableExtra("projection")
+        }
         val task = intent?.getStringExtra("task")
         val access = SkydiveWindows.instance
         if (access == null || task == null || projection == null) { stopSelf(); return START_NOT_STICKY }
@@ -71,9 +75,13 @@ class SkydiveForeground : android.app.Service() {
         val audio = if (task.isEmpty()) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
         startForeground(1, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or audio)
         current.value = this
-        registerReceiver(locked, IntentFilter(Intent.ACTION_SCREEN_OFF), RECEIVER_NOT_EXPORTED)
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(locked, IntentFilter(Intent.ACTION_SCREEN_OFF), RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(locked, IntentFilter(Intent.ACTION_SCREEN_OFF))
+        }
         try {
-            screen = ax.getSystemService(WindowManager::class.java)!!.maximumWindowMetrics.bounds
+            screen = LocalAgent.screenBounds(ax)
             val visionSettings = com.waveguard.app.VisionConfig(this).load()
             controls = SkydiveOverlays(ax, timing.getJSONObject("overlay").getLong("announcementMs"),
                 if (visionSettings != null && task.isEmpty()) ({ vision?.toggleMic() == true }) else null)
@@ -112,7 +120,7 @@ class SkydiveForeground : android.app.Service() {
 
     fun observe() {
         if (active !== this) return
-        val bounds = ax.getSystemService(WindowManager::class.java)!!.maximumWindowMetrics.bounds
+        val bounds = LocalAgent.screenBounds(ax)
         val resized = bounds != screen
         val next = runCatching { ax.target() }.getOrNull()
         if (!resized && target == next) return

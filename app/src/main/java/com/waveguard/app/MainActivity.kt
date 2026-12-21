@@ -54,7 +54,7 @@ class MainActivity : ComponentActivity() {
     private val controlsWait = ControlsWait()
     private val main = Handler(Looper.getMainLooper())
     private val reconnectTimeout = Runnable { refresh() }
-    private val back = OnBackInvokedCallback { goBack() }
+    private val back: Any? = if (Build.VERSION.SDK_INT >= 33) OnBackInvokedCallback { goBack() } else null
     private lateinit var container: ScrollView
     private lateinit var pages: FrameLayout
     private val current get() = pages.getChildAt(pages.childCount - 1)
@@ -149,10 +149,18 @@ class MainActivity : ComponentActivity() {
                 .withEndAction { pages.removeView(intro) }.start()
         }
         container.scrollTo(0, 0)
-        onBackInvokedDispatcher.unregisterOnBackInvokedCallback(back)
-        if (next == Page.SIGN_IN || next == Page.ACCESS)
-            onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, back)
+        if (Build.VERSION.SDK_INT >= 33 && back is OnBackInvokedCallback) {
+            onBackInvokedDispatcher.unregisterOnBackInvokedCallback(back)
+            if (next == Page.SIGN_IN || next == Page.ACCESS)
+                onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, back)
+        }
         refresh()
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        if (Build.VERSION.SDK_INT < 33 && (page == Page.SIGN_IN || page == Page.ACCESS)) goBack()
+        else super.onBackPressed()
     }
 
     private fun goBack() {
@@ -275,6 +283,40 @@ class MainActivity : ComponentActivity() {
             .setMessage(body)
             .setPositiveButton(android.R.string.ok, null)
             .setNeutralButton("Clear") { _, _ -> CommandHistory.clear(this) }
+            .show()
+    }
+
+    @android.annotation.SuppressLint("SetJavaScriptEnabled")
+    private fun openBackgroundBrowser() {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val urlBar = EditText(this).apply {
+            hint = "https://mail.google.com or https://instagram.com"
+            setText("https://google.com")
+            setSingleLine()
+        }
+        val wv = android.webkit.WebView(this).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            android.webkit.CookieManager.getInstance().setAcceptCookie(true)
+            webViewClient = android.webkit.WebViewClient()
+            loadUrl("https://google.com")
+        }
+        val go = Button(this).apply {
+            text = "Open URL"
+            setOnClickListener {
+                val raw = urlBar.text.toString().trim()
+                if (raw.isNotEmpty()) wv.loadUrl(if (raw.startsWith("http")) raw else "https://$raw")
+            }
+        }
+        box.addView(urlBar)
+        box.addView(go)
+        box.addView(wv, LinearLayout.LayoutParams(MATCH_PARENT, (420 * resources.displayMetrics.density).toInt()))
+        dialog?.dismiss()
+        dialog = AlertDialog.Builder(this)
+            .setTitle("Background Browser Login")
+            .setView(box)
+            .setPositiveButton("Done") { _, _ -> wv.destroy() }
+            .setOnDismissListener { wv.destroy() }
             .show()
     }
 
@@ -501,6 +543,10 @@ class MainActivity : ComponentActivity() {
         }
         options.menu.add("Command History").setOnMenuItemClickListener {
             showHistory()
+            true
+        }
+        options.menu.add("Background Browser (Login)").setOnMenuItemClickListener {
+            openBackgroundBrowser()
             true
         }
         options.menu.add(R.string.sign_out).setOnMenuItemClickListener {

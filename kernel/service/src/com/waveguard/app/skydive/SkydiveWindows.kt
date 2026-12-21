@@ -65,6 +65,7 @@ class SkydiveWindows : AccessibilityService() {
 
     internal fun clearBinding() { binding = null }
 
+    @android.annotation.SuppressLint("NewApi")
     override fun onCreateInputMethod() = object : InputMethod(this) {
         override fun onStartInput(attribute: EditorInfo, restarting: Boolean) {
             super.onStartInput(attribute, restarting)

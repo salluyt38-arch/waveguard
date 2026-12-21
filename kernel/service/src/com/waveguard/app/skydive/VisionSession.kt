@@ -335,7 +335,7 @@ internal class VisionSession(
                 } else {
                     val changed = agent.screenChanged(bitmap)
                     val uiTree = runCatching {
-                        val bounds = owner.getSystemService(android.view.WindowManager::class.java)!!.maximumWindowMetrics.bounds
+                        val bounds = LocalAgent.screenBounds(owner)
                         SkydiveWindows.instance?.dumpUiTree(bounds.width(), bounds.height()).orEmpty()
                     }.getOrDefault("")
                     val apps = cachedApps
@@ -440,7 +440,7 @@ internal class VisionSession(
         return when (name) {
             "click" -> dispatchSync("click", JSONObject().put("x", sx("x")).put("y", sy("y")).put("mouse_button", "left"), epoch)
             "click_text" -> {
-                val bounds = owner.getSystemService(android.view.WindowManager::class.java)!!.maximumWindowMetrics.bounds
+                val bounds = LocalAgent.screenBounds(owner)
                 val pos = LocalAgent.findNodeCenter(a.optString("text"), bounds.width(), bounds.height())
                 if (pos != null) {
                     val px = (pos.first * (w - 1)) / 1000
