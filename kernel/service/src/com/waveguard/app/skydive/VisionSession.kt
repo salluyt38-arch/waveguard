@@ -44,6 +44,7 @@ internal class VisionSession(
     private var projection: MediaProjection? = null
     private var display: VirtualDisplay? = null
     private var reader: ImageReader? = null
+    private var lastFrame: Bitmap? = null
     private var recognizer: SpeechRecognizer? = null
     private var tts: TextToSpeech? = null
     @Volatile private var ttsReady = false
@@ -95,7 +96,7 @@ internal class VisionSession(
                 }
                 var armed = false
                 val am = owner.getSystemService(AudioManager::class.java)
-                while (!closed && !micMuted) {
+                while (!closed) {
                     if (micMuted) {
                         delay(150)
                         continue
@@ -127,15 +128,13 @@ internal class VisionSession(
                     }
                     if (cmd.isEmpty()) {
                         armed = true
-                        val epoch = owner.generation
-                        if (epoch >= 0) dispatchSync("skydive_label", JSONObject().put("text", "Sallu listening..."), epoch)
+                        dispatchSync("skydive_label", JSONObject().put("text", "Sallu listening..."), owner.generation)
                         speak("Yes?")
                         delay(500)
                         continue
                     }
                     armed = false
-                    val epoch = owner.generation
-                    if (epoch >= 0) dispatchSync("skydive_label", JSONObject().put("text", "Sallu: $cmd"), epoch)
+                    dispatchSync("skydive_label", JSONObject().put("text", "Sallu: $cmd"), owner.generation)
                     runLoop(cmd)
                     val lowerCmd = cmd.lowercase()
                     if (wasMusicPlaying && !lowerCmd.contains("pause") && !lowerCmd.contains("mute") &&
@@ -200,9 +199,9 @@ internal class VisionSession(
     }
 
     private fun extractWakeCommand(heard: String, armed: Boolean): String? {
-        val wake = Regex("(?i)\\b(?:sallu|salu|salloo)\\b")
+        val wake = Regex("(?i)(?:^|\\s)(?:sallu|salu|salloo|सल्लू|सलू|सल्लु)(?=\\s|,|:|$)")
         if (!wake.containsMatchIn(heard)) return if (armed) heard.trim() else null
-        return heard.replace(Regex("(?i).*?\\b(?:hey|ok|hi|hello)?\\s*(?:sallu|salu|salloo)\\b[,:\\s]*"), "").trim()
+        return heard.replace(Regex("(?i)^.*?(?:^|\\s)(?:hey|ok|hi|hello|अरे|हे)?\\s*(?:sallu|salu|salloo|सल्लू|सलू|सल्लु)(?:\\s|,|:)*"), "").trim()
     }
 
     private suspend fun listenForCommand(): String? {
@@ -394,15 +393,20 @@ internal class VisionSession(
 
     private fun captureFrame(): Bitmap? {
         val ir = reader ?: return null
-        val image = ir.acquireLatestImage() ?: return null
-        return image.use { img ->
-            val plane = img.planes[0]
-            val stride = plane.rowStride / plane.pixelStride
-            val raw = Bitmap.createBitmap(stride, img.height, Bitmap.Config.ARGB_8888)
-            raw.copyPixelsFromBuffer(plane.buffer)
-            if (stride == img.width) raw
-            else Bitmap.createBitmap(raw, 0, 0, img.width, img.height).also { raw.recycle() }
+        val image = ir.acquireLatestImage()
+        if (image != null) {
+            val fresh = image.use { img ->
+                val plane = img.planes[0]
+                val stride = plane.rowStride / plane.pixelStride
+                val raw = Bitmap.createBitmap(stride, img.height, Bitmap.Config.ARGB_8888)
+                raw.copyPixelsFromBuffer(plane.buffer)
+                if (stride == img.width) raw
+                else Bitmap.createBitmap(raw, 0, 0, img.width, img.height).also { raw.recycle() }
+            }
+            lastFrame?.recycle()
+            lastFrame = fresh
         }
+        return lastFrame?.let { if (!it.isRecycled) it.copy(Bitmap.Config.ARGB_8888, false) else null }
     }
 
     fun resize(next: Pair<Int, Int>) {
@@ -430,6 +434,7 @@ internal class VisionSession(
         scope.launch {
             display?.release()
             reader?.close()
+            lastFrame?.recycle(); lastFrame = null
             projection?.stop()
             worker.close()
         }

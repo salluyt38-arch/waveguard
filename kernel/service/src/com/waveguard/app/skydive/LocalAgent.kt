@@ -42,8 +42,34 @@ internal object LocalAgent {
             .joinToString(", ")
     }
 
+    private fun normalizeHindi(text: String): String {
+        val map = mapOf(
+            "खोलो" to "open", "खोल" to "open", "चलाओ" to "chalao", "चला" to "chalao",
+            "जाओ" to "jao", "पर" to "per", "पे" to "pe", "को" to "ko", "भेजो" to "bhejo",
+            "कॉल" to "call", "फोन" to "phone", "लगाओ" to "lagao", "मिलाओ" to "milao",
+            "कैमरा" to "camera", "व्हाट्सएप" to "whatsapp", "यूट्यूब" to "youtube",
+            "सेटिंग्स" to "settings", "सेटिंग" to "settings", "क्रोम" to "chrome",
+            "गैलरी" to "gallery", "फोटो" to "photo", "खींचो" to "khicho",
+            "नीचे" to "neeche", "ऊपर" to "upar", "स्क्रॉल" to "scroll",
+            "पीछे" to "peeche", "वापस" to "wapas", "होम" to "home", "बैक" to "back",
+            "गाना" to "gana", "बजाओ" to "bajao", "सुनाओ" to "sunao", "रोको" to "rok",
+            "बंद" to "off", "चालू" to "on", "ऑन" to "on", "ऑफ" to "off",
+            "टॉर्च" to "torch", "फ्लैशलाइट" to "flashlight", "स्क्रीनशॉट" to "screenshot",
+            "स्क्रीन" to "screen", "पढ़ो" to "padho", "क्या" to "kya", "लिखा" to "likha",
+            "बैटरी" to "battery", "टाइम" to "time", "समय" to "samay", "तारीख" to "tarikh",
+            "वाईफाई" to "wifi", "ब्लूटूथ" to "bluetooth", "वॉल्यूम" to "volume",
+            "आवाज़" to "awaaz", "बढ़ाओ" to "up", "कम" to "down", "म्यूट" to "mute",
+            "पापा" to "papa", "मम्मी" to "mummy", "हाय" to "hi", "हेलो" to "hello",
+            "लिखो" to "likho", "दबाओ" to "dabaao", "टाइमर" to "timer", "अलार्म" to "alarm",
+            "और" to "aur", "फिर" to "phir", "लॉक" to "lock", "नोटिफिकेशन" to "notification"
+        )
+        var out = text
+        for ((hi, en) in map) out = out.replace(hi, en)
+        return out
+    }
+
     fun nextActions(context: Context, rawTask: String, screenW: Int, screenH: Int): JSONArray {
-        val task = rawTask.trim()
+        val task = normalizeHindi(rawTask.trim())
         val lower = task.lowercase()
         val out = JSONArray()
 
@@ -63,7 +89,8 @@ internal object LocalAgent {
     }
 
     fun tryInstant(context: Context, rawTask: String, screenW: Int, screenH: Int): JSONArray? {
-        val lower = rawTask.trim().lowercase()
+        val normalized = normalizeHindi(rawTask.trim())
+        val lower = normalized.lowercase()
         val instantKeywords = listOf(
             "flashlight", "torch", "light on", "light off", "volume", "awaaz", "mute", "unmute",
             "next song", "previous song", "pause", "play music", "screenshot", "lock", "recent",
@@ -74,7 +101,7 @@ internal object LocalAgent {
         )
         val looksLikeMath = Regex("\\d+\\s*(?:\\+|\\-|\\*|x|into|by|/|plus|minus|times)\\s*\\d+").containsMatchIn(lower)
         if (!looksLikeMath && instantKeywords.none { lower.contains(it) }) return null
-        val res = handleSingle(context, lower, rawTask, screenW, screenH)
+        val res = handleSingle(context, lower, normalized, screenW, screenH)
         return if (res.length() > 0) res else null
     }
 
