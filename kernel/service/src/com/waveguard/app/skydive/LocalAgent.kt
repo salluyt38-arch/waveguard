@@ -54,6 +54,10 @@ internal object LocalAgent {
             "गैलरी" to "gallery", "फोटो" to "photo", "खींचो" to "khicho",
             "नीचे" to "neeche", "ऊपर" to "upar", "स्क्रॉल" to "scroll",
             "पीछे" to "peeche", "वापस" to "wapas", "होम" to "home", "बैक" to "back",
+            "बाहर" to "bahar", "निकलो" to "niklo", "निकल" to "niklo", "इधर" to "idhar",
+            "उधर" to "udhar", "वहाँ" to "wahan", "वहां" to "wahan", "यहाँ" to "yahan", "यहां" to "yahan",
+            "बाएँ" to "left", "बाएं" to "left", "दाएँ" to "right", "दाएं" to "right",
+            "आगे" to "aage", "हटो" to "hato", "छोड़ो" to "chhodo",
             "गाना" to "gana", "बजाओ" to "bajao", "सुनाओ" to "sunao", "रोको" to "rok",
             "बंद" to "off", "चालू" to "on", "ऑन" to "on", "ऑफ" to "off",
             "टॉर्च" to "torch", "फ्लैशलाइट" to "flashlight", "स्क्रीनशॉट" to "screenshot",
@@ -99,8 +103,14 @@ internal object LocalAgent {
         if (lower.contains(" aur ") || lower.contains(" and ") || lower.contains(" then ") ||
             lower.contains(" phir ") || lower.split(Regex("\\s+")).size > 5) return null
         val instantExact = setOf(
-            "back", "go back", "peeche", "piche", "wapas", "home", "go home", "ghar",
-            "scroll down", "scroll up", "neeche", "upar", "pause", "rok", "mute", "unmute",
+            "back", "go back", "peeche", "piche", "wapas", "peeche jao", "wapas jao",
+            "bahar", "bahar niklo", "isse bahar niklo", "is se bahar niklo", "exit", "hato",
+            "home", "go home", "ghar", "home screen", "sabse bahar niklo", "main screen",
+            "scroll down", "scroll up", "neeche", "neeche jao", "neeche karo", "neeche scroll",
+            "upar", "upar jao", "upar karo", "upar scroll", "aage badho",
+            "swipe left", "swipe right", "idhar", "idhar karo", "idhar jao", "left jao",
+            "udhar", "udhar karo", "udhar jao", "right jao",
+            "pause", "rok", "mute", "unmute",
             "vibrate", "screenshot", "lock", "lock screen", "phone lock", "recent apps", "recents",
             "flashlight on", "flashlight off", "torch on", "torch off",
             "volume up", "volume down", "awaaz badhao", "awaaz kam",
@@ -328,28 +338,31 @@ internal object LocalAgent {
                     }
                 }
             }
-            lower in listOf("back", "go back", "peeche", "piche", "wapas") -> {
+            lower in listOf("back", "go back", "peeche", "piche", "wapas", "peeche jao", "wapas jao",
+                "bahar", "bahar niklo", "isse bahar niklo", "is se bahar niklo", "exit", "hato") -> {
                 out.put(JSONObject().put("name", "key").put("key", "back"))
                 return out
             }
-            lower in listOf("home", "go home", "ghar", "home screen") -> {
+            lower in listOf("home", "go home", "ghar", "home screen", "sabse bahar niklo", "main screen") -> {
                 out.put(JSONObject().put("name", "key").put("key", "home"))
                 return out
             }
-            lower.contains("scroll down") || lower.contains("swipe up") || lower == "down" || lower.contains("neeche") -> {
-                out.put(JSONObject().put("name", "scroll").put("dy", 450).put("dx", 0).put("x", 500).put("y", 500))
+            lower.contains("scroll down") || lower.contains("swipe up") || lower == "down" ||
+                lower.contains("neeche") || lower.contains("aage badho") -> {
+                out.put(JSONObject().put("name", "scroll").put("dy", 550).put("dx", 0).put("x", 500).put("y", 500))
                 return out
             }
-            lower.contains("scroll up") || lower.contains("swipe down") || lower == "up" || lower.contains("upar") -> {
-                out.put(JSONObject().put("name", "scroll").put("dy", -450).put("dx", 0).put("x", 500).put("y", 500))
+            lower.contains("scroll up") || lower.contains("swipe down") || lower == "up" ||
+                lower.contains("upar") -> {
+                out.put(JSONObject().put("name", "scroll").put("dy", -550).put("dx", 0).put("x", 500).put("y", 500))
                 return out
             }
-            lower.contains("swipe left") -> {
-                out.put(JSONObject().put("name", "drag").put("x", 800).put("y", 500).put("x2", 200).put("y2", 500))
+            lower.contains("swipe left") || lower.contains("idhar") || lower == "left" || lower == "left jao" -> {
+                out.put(JSONObject().put("name", "drag").put("x", 820).put("y", 500).put("x2", 180).put("y2", 500))
                 return out
             }
-            lower.contains("swipe right") -> {
-                out.put(JSONObject().put("name", "drag").put("x", 200).put("y", 500).put("x2", 800).put("y2", 500))
+            lower.contains("swipe right") || lower.contains("udhar") || lower == "right" || lower == "right jao" -> {
+                out.put(JSONObject().put("name", "drag").put("x", 180).put("y", 500).put("x2", 820).put("y2", 500))
                 return out
             }
         }

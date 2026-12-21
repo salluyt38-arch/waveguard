@@ -63,7 +63,8 @@ internal class VisionAgent(private val settings: VisionConfig.Settings) {
             "Emit only 1-2 immediate actions per step when a screen/app/keyboard transition is needed so you can see the updated screen next.",
             "If Changed is false after a click, try scrolling or an alternate element—never give up early.",
             "ONLY for financial/money actions (Pay, UPI, Bank Transfer, Checkout, Place Order, Buy Now), add \"confirm\":\"<short description>\" on that action object. Do NOT add confirm for normal messages, searches, or apps.",
-            "Allowed keys: back, spotlight, enter, home. Emit done ONLY after the final action (e.g. Send/Submit/Play) is visibly completed."
+            "Navigation: 'bahar niklo'/'peeche' -> key back (or home); 'idhar'/'udhar'/'upar'/'neeche' -> drag or scroll; 'wahan jaao' -> click_text or click.",
+            "Allowed keys: back, home, recents, notifications, spotlight, enter. Emit done ONLY after the final action (e.g. Send/Submit/Play) is visibly completed."
         ).joinToString("\n")
         val userText = buildString {
             append("Task: ").append(task)
