@@ -40,7 +40,12 @@ internal class VisionSession(
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "WaveGuard-Vision") }.asCoroutineDispatcher()
     private val scope = CoroutineScope(worker + SupervisorJob())
+    private val execDispatcher = Executors.newSingleThreadExecutor { Thread(it, "WaveGuard-Exec") }.asCoroutineDispatcher()
+    private val execScope = CoroutineScope(execDispatcher + SupervisorJob())
+    private val commandQueue = kotlinx.coroutines.channels.Channel<String>(kotlinx.coroutines.channels.Channel.UNLIMITED)
     private val agent = VisionAgent(settings)
+    private val cachedApps by lazy { LocalAgent.listInstalledAppNames(owner) }
+    @Volatile private var taskJob: Job? = null
     private var projection: MediaProjection? = null
     private var display: VirtualDisplay? = null
     private var reader: ImageReader? = null
@@ -96,11 +101,28 @@ internal class VisionSession(
                 }
                 var armed = false
                 val am = owner.getSystemService(AudioManager::class.java)
+                execScope.launch {
+                    for (cmd in commandQueue) {
+                        if (closed) break
+                        val wasMusic = am?.isMusicActive == true
+                        val job = launch { runLoop(cmd) }
+                        taskJob = job
+                        job.join()
+                        if (taskJob === job) taskJob = null
+                        val lowerCmd = cmd.lowercase()
+                        if (commandQueue.isEmpty && wasMusic && !lowerCmd.contains("pause") &&
+                            !lowerCmd.contains("mute") && !lowerCmd.contains("stop") && am?.isMusicActive == false) {
+                            am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY))
+                            am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY))
+                        }
+                    }
+                }
                 while (!closed) {
                     if (micMuted) {
                         delay(150)
                         continue
                     }
+                    waitTtsFinish()
                     val wasMusicPlaying = am?.isMusicActive == true
                     if (!armed) {
                         if (!waitForSpeech(highThreshold = wasMusicPlaying)) break
@@ -108,21 +130,21 @@ internal class VisionSession(
                     val heard = listenForCommand()
                     if (closed) break
                     if (heard.isNullOrBlank()) {
-                        if (wasMusicPlaying && am?.isMusicActive == false) {
+                        if (wasMusicPlaying && am?.isMusicActive == false && taskJob?.isActive != true) {
                             am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY))
                             am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY))
-                            delay(1500)
+                            delay(1000)
                         }
-                        delay(200)
+                        delay(150)
                         continue
                     }
                     val cmd = extractWakeCommand(heard, armed)
                     if (cmd == null) {
                         armed = false
-                        if (wasMusicPlaying && am?.isMusicActive == false) {
+                        if (wasMusicPlaying && am?.isMusicActive == false && taskJob?.isActive != true) {
                             am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY))
                             am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY))
-                            delay(1500)
+                            delay(1000)
                         }
                         continue
                     }
@@ -130,19 +152,22 @@ internal class VisionSession(
                         armed = true
                         dispatchSync("skydive_label", JSONObject().put("text", "Sallu listening..."), owner.generation)
                         speak("Yes?")
-                        delay(500)
+                        delay(400)
                         continue
                     }
                     armed = false
-                    dispatchSync("skydive_label", JSONObject().put("text", "Sallu: $cmd"), owner.generation)
-                    runLoop(cmd)
-                    waitTtsFinish()
-                    val lowerCmd = cmd.lowercase()
-                    if (wasMusicPlaying && !lowerCmd.contains("pause") && !lowerCmd.contains("mute") &&
-                        !lowerCmd.contains("stop") && am?.isMusicActive == false) {
-                        am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY))
-                        am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY))
+                    val lowerCmd = cmd.lowercase().trim()
+                    if (lowerCmd in setOf("stop", "ruko", "cancel", "band karo", "bas", "thamo", "chup")) {
+                        while (commandQueue.tryReceive().isSuccess) {}
+                        taskJob?.cancel()
+                        taskJob = null
+                        dispatchSync("skydive_label", JSONObject().put("text", "Stopped"), owner.generation)
+                        speak("Stopped")
+                        continue
                     }
+                    val label = if (taskJob?.isActive == true) "Queued: $cmd" else "Sallu: $cmd"
+                    dispatchSync("skydive_label", JSONObject().put("text", label), owner.generation)
+                    commandQueue.trySend(cmd)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -211,9 +236,9 @@ internal class VisionSession(
     }
 
     private fun extractWakeCommand(heard: String, armed: Boolean): String? {
-        val wake = Regex("(?i)(?:^|\\s)(?:sallu|salu|salloo|सल्लू|सलू|सल्लु)(?=\\s|,|:|$)")
+        val wake = Regex("(?i)(?:^|\\s)(?:sallu|salu|salloo|saloo|shalu|shallo|सल्लू|सलू|सल्लु|शालू)(?=\\s|,|:|$)")
         if (!wake.containsMatchIn(heard)) return if (armed) heard.trim() else null
-        return heard.replace(Regex("(?i)^.*?(?:^|\\s)(?:hey|ok|hi|hello|अरे|हे)?\\s*(?:sallu|salu|salloo|सल्लू|सलू|सल्लु)(?:\\s|,|:)*"), "").trim()
+        return heard.replace(Regex("(?i)^.*?(?:^|\\s)(?:hey|ok|hi|hello|अरे|हे)?\\s*(?:sallu|salu|salloo|saloo|shalu|shallo|सल्लू|सलू|सल्लु|शालू)(?:\\s|,|:)*"), "").trim()
     }
 
     private suspend fun listenForCommand(): String? {
@@ -285,7 +310,7 @@ internal class VisionSession(
                         val bounds = owner.getSystemService(android.view.WindowManager::class.java)!!.maximumWindowMetrics.bounds
                         SkydiveWindows.instance?.dumpUiTree(bounds.width(), bounds.height()).orEmpty()
                     }.getOrDefault("")
-                    val apps = LocalAgent.listInstalledAppNames(owner)
+                    val apps = cachedApps
                     try {
                         agent.nextActions(task, bitmap, changed, uiTree, apps)
                     } catch (e: Exception) {
@@ -328,11 +353,10 @@ internal class VisionSession(
                     CommandHistory.add(owner, task, summary)
                     dispatchSync("skydive_label", JSONObject().put("text", summary), epoch)
                     speak(summary)
-                    delay(800)
                     return
                 }
                 if (name == "wait") {
-                    delay(action.optLong("ms", 800).coerceIn(50, 3000))
+                    delay(action.optLong("ms", 500).coerceIn(50, 2500))
                     continue
                 }
                 val confirmMsg = action.optString("confirm").trim()
@@ -344,12 +368,12 @@ internal class VisionSession(
                 val ok = executeAction(name, action, w, h, epoch)
                 agent.recordAction("$name -> ${if (ok) "ok" else "blocked"}")
                 delay(when (name) {
-                    "launch", "open_url" -> 1400L
-                    "click" -> 900L
-                    else -> 350L
+                    "launch", "open_url" -> 850L
+                    "click", "click_text" -> 450L
+                    else -> 150L
                 })
             }
-            delay(300)
+            delay(100)
         }
     }
 
@@ -480,6 +504,9 @@ internal class VisionSession(
 
     override fun close() {
         closed = true
+        commandQueue.close()
+        taskJob?.cancel()
+        execScope.cancel()
         main.post {
             recognizer?.destroy(); recognizer = null
             tts?.stop(); tts?.shutdown(); tts = null
@@ -489,6 +516,7 @@ internal class VisionSession(
             reader?.close()
             lastFrame?.recycle(); lastFrame = null
             projection?.stop()
+            execDispatcher.close()
             worker.close()
         }
     }

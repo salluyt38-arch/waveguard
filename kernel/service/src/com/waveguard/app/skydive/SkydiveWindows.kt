@@ -113,8 +113,11 @@ class SkydiveWindows : AccessibilityService() {
         val root = windows.firstOrNull { it.isFocused }?.root ?: rootInActiveWindow ?: return ""
         val sb = StringBuilder()
         val rect = android.graphics.Rect()
-        fun walk(node: AccessibilityNodeInfo?, depth: Int) {
-            if (node == null || sb.length > 6000 || depth > 14) return
+        val queue = ArrayDeque<Pair<AccessibilityNodeInfo, Int>>()
+        queue.add(root to 0)
+        while (queue.isNotEmpty() && sb.length < 7500) {
+            val (node, depth) = queue.removeFirst()
+            if (depth > 26) continue
             if (node.isVisibleToUser) {
                 val label = (node.text ?: node.contentDescription)?.toString()?.trim()?.replace("\n", " ")
                 val clickable = node.isClickable
@@ -132,9 +135,10 @@ class SkydiveWindows : AccessibilityService() {
                     sb.append('\n')
                 }
             }
-            for (i in 0 until node.childCount) walk(node.getChild(i), depth + 1)
+            for (i in 0 until node.childCount) {
+                node.getChild(i)?.let { queue.addLast(it to (depth + 1)) }
+            }
         }
-        walk(root, 0)
         return sb.toString()
     }
 

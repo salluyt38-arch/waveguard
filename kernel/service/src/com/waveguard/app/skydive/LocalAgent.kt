@@ -38,7 +38,7 @@ internal object LocalAgent {
             .filter { it.isNotEmpty() }
             .distinct()
             .sorted()
-            .take(80)
+            .take(200)
             .joinToString(", ")
     }
 
@@ -414,7 +414,7 @@ internal object LocalAgent {
         val openMatch = Regex("^(?:open|launch|start|chalaao|kholo)\\s+(.+)$").find(lower)
             ?: Regex("^(.+?)\\s+(?:kholo|open|chalaao|per jao|par jao|pe jao|me jao|mein jao|jao|lagao|dikhao)$").find(lower)
         if (openMatch != null) {
-            val target = openMatch.groupValues[1].replace(Regex("\\b(?:the|my|app|please|bhai)\\b"), "").trim()
+            val target = openMatch.groupValues[1].replace(Regex("\\b(?:the|my|mere|meri|app|please|bhai)\\b"), "").trim()
             if (launchApp(context, target)) {
                 out.put(JSONObject().put("name", "done").put("text", "Opened $target"))
                 return out
@@ -422,6 +422,33 @@ internal object LocalAgent {
             findNodeCenter(target, w, h)?.let { (x, y) ->
                 out.put(JSONObject().put("name", "click").put("x", x).put("y", y))
                 return out
+            }
+        }
+
+        // Smart "App + Action" fallback for arbitrary commands like "mere Instagram me reels open karo"
+        findMentionedApp(context, lower)?.let { (appLabel, pkg) ->
+            val currentPkg = SkydiveWindows.instance?.windows?.firstOrNull { it.isFocused }?.root?.packageName?.toString()
+            val cleanedTarget = lower
+                .replace(appLabel, " ")
+                .replace(Regex("\\b(?:mere|meri|my|the|app|me|mein|par|per|pe|ke|ka|ki|ko|se|andar|open|launch|start|kholo|chalaao|chalao|karo|jao|dikhao|please|bhai)\\b"), " ")
+                .replace(Regex("\\s+"), " ").trim()
+            if (currentPkg != pkg) {
+                if (launchApp(context, appLabel)) {
+                    if (cleanedTarget.isEmpty()) {
+                        out.put(JSONObject().put("name", "done").put("text", "Opened $appLabel"))
+                    } else {
+                        out.put(JSONObject().put("name", "wait").put("ms", 900))
+                        out.put(JSONObject().put("name", "click_text").put("text", cleanedTarget))
+                        out.put(JSONObject().put("name", "done").put("text", "Opened $cleanedTarget in $appLabel"))
+                    }
+                    return out
+                }
+            } else if (cleanedTarget.isNotEmpty()) {
+                findNodeCenter(cleanedTarget, w, h)?.let { (x, y) ->
+                    out.put(JSONObject().put("name", "click").put("x", x).put("y", y))
+                    out.put(JSONObject().put("name", "done").put("text", "Opened $cleanedTarget"))
+                    return out
+                }
             }
         }
 
@@ -538,16 +565,21 @@ internal object LocalAgent {
         return true
     }
 
-    private fun launchMentionedApp(context: Context, sentence: String): Boolean {
+    private fun findMentionedApp(context: Context, sentence: String): Pair<String, String>? {
         val pm = context.packageManager
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val words = sentence.lowercase().split(Regex("[^a-z0-9]+")).filter { it.length >= 3 }.toSet()
-        if (words.isEmpty()) return false
+        if (words.isEmpty()) return null
         val match = pm.queryIntentActivities(intent, PackageManager.MATCH_ALL).firstOrNull { info ->
             val label = info.loadLabel(pm).toString().lowercase().replace(Regex("[^a-z0-9]"), "")
             label.length >= 3 && words.any { label == it || label.contains(it) }
-        } ?: return false
-        val launch = pm.getLaunchIntentForPackage(match.activityInfo.packageName) ?: return false
+        } ?: return null
+        return match.loadLabel(pm).toString().lowercase() to match.activityInfo.packageName
+    }
+
+    private fun launchMentionedApp(context: Context, sentence: String): Boolean {
+        val (_, pkg) = findMentionedApp(context, sentence) ?: return false
+        val launch = context.packageManager.getLaunchIntentForPackage(pkg) ?: return false
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(launch)
         return true

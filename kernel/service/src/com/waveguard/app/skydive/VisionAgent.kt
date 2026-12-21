@@ -44,10 +44,16 @@ internal class VisionAgent(private val settings: VisionConfig.Settings) {
     }
 
     fun nextActions(task: String, bitmap: Bitmap, changed: Boolean, uiTree: String = "", apps: String = ""): JSONArray {
+        val maxW = 540
+        val scaled = if (bitmap.width > maxW) {
+            val sh = (bitmap.height * maxW / bitmap.width.coerceAtLeast(1)).coerceAtLeast(1)
+            Bitmap.createScaledBitmap(bitmap, maxW, sh, true)
+        } else bitmap
         val jpeg = ByteArrayOutputStream().use { out ->
-            bitmap.compress(Bitmap.CompressFormat.JPEG, 80, out)
+            scaled.compress(Bitmap.CompressFormat.JPEG, 60, out)
             Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
         }
+        if (scaled !== bitmap) scaled.recycle()
         val systemPrompt = listOf(
             "You are a relentless, autonomous Android & Web agent. Complete the user's goal end-to-end from scratch across as many screens as needed.",
             "Example flow: to send a WhatsApp message, first launch WhatsApp, then click Search or the contact, then click the message box, type the message, and click Send.",
