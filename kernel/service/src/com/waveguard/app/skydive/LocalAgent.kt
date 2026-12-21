@@ -119,7 +119,12 @@ internal object LocalAgent {
         val looksLikeMath = Regex("^\\s*\\d+(?:\\.\\d+)?\\s*(?:\\+|\\-|\\*|x|into|by|/|plus|minus|times)\\s*\\d+(?:\\.\\d+)?\\s*$").matches(lower)
         if (!looksLikeMath && lower !in instantExact) return null
         val res = handleSingle(context, lower, normalized, screenW, screenH)
-        return if (res.length() > 0) res else null
+        if (res.length() == 0) return null
+        val last = res.optJSONObject(res.length() - 1)?.optString("name")
+        if (last in setOf("key", "scroll", "drag")) {
+            res.put(JSONObject().put("name", "done").put("text", "Done"))
+        }
+        return res
     }
 
     private fun handleSingle(context: Context, lower: String, original: String, w: Int, h: Int): JSONArray {

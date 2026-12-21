@@ -44,6 +44,7 @@ internal class VisionSession(
     private val execScope = CoroutineScope(execDispatcher + SupervisorJob())
     private val commandQueue = kotlinx.coroutines.channels.Channel<String>(kotlinx.coroutines.channels.Channel.UNLIMITED)
     private val agent = VisionAgent(settings)
+    private val bgWeb = BackgroundWebAgent(owner)
     private val cachedApps by lazy { LocalAgent.listInstalledAppNames(owner) }
     @Volatile private var taskJob: Job? = null
     private var projection: MediaProjection? = null
@@ -210,7 +211,7 @@ internal class VisionSession(
             return true
         }
         val threshold = if (highThreshold) 7000 else 1800
-        val neededHits = if (highThreshold) 3 else 1
+        val neededHits = if (highThreshold) 2 else 1
         var hits = 0
         val buf = ShortArray(800)
         try {
@@ -294,6 +295,19 @@ internal class VisionSession(
     }
 
     private suspend fun runLoop(task: String) {
+        val lowerTask = task.lowercase()
+        if (lowerTask.contains("background me") || lowerTask.contains("background mein") || lowerTask.contains("in background")) {
+            val urlMatch = Regex("\\b([a-z0-9-]+\\.(?:com|in|org|net|io|ai|co|gov|edu)(?:/[^\\s]*)?)\\b").find(lowerTask)
+            val query = lowerTask.replace(Regex("\\b(?:background me|background mein|in background|kholo|open|search|karo|pe|par)\\b"), " ")
+                .replace(Regex("\\s+"), " ").trim()
+            val targetUrl = urlMatch?.groupValues?.get(1)
+                ?: ("https://www.google.com/search?q=" + android.net.Uri.encode(query.ifEmpty { task }))
+            val summary = bgWeb.openAndRead(targetUrl)
+            CommandHistory.add(owner, task, summary)
+            dispatchSync("skydive_label", JSONObject().put("text", summary), owner.generation)
+            speak(summary)
+            return
+        }
         LocalAgent.reset()
         agent.clearHistory()
         var step = 0
@@ -525,6 +539,7 @@ internal class VisionSession(
         commandQueue.close()
         taskJob?.cancel()
         execScope.cancel()
+        bgWeb.close()
         main.post {
             recognizer?.destroy(); recognizer = null
             tts?.stop(); tts?.shutdown(); tts = null

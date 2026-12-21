@@ -217,14 +217,31 @@ class SkydiveForeground : android.app.Service() {
                 return true
             }
         }
-        val node = ax.findFocus(android.view.accessibility.AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
+        val node = ax.findFocus(android.view.accessibility.AccessibilityNodeInfo.FOCUS_INPUT)
+            ?: findEditableNode(ax.rootInActiveWindow)
+            ?: return false
         if (!node.isEditable || node.isPassword || SkydiveEditor.sensitive(node.inputType)) return false
+        if (!node.isFocused) node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_FOCUS)
         val existing = if (node.isShowingHintText) "" else node.text?.toString().orEmpty()
         val combined = if (existing.isEmpty()) text else "$existing$text"
         val args = Bundle().apply {
             putCharSequence(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, combined)
         }
         return node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+    }
+
+    private fun findEditableNode(root: android.view.accessibility.AccessibilityNodeInfo?): android.view.accessibility.AccessibilityNodeInfo? {
+        if (root == null) return null
+        val q = ArrayDeque<android.view.accessibility.AccessibilityNodeInfo>()
+        q.add(root)
+        var checked = 0
+        while (q.isNotEmpty() && checked < 80) {
+            checked++
+            val n = q.removeFirst()
+            if (n.isVisibleToUser && n.isEditable && !n.isPassword) return n
+            for (i in 0 until n.childCount) n.getChild(i)?.let(q::addLast)
+        }
+        return null
     }
 
     private fun performEnterDirect(): Boolean {
