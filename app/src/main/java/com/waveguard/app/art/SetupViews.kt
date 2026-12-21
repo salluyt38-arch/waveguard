@@ -208,6 +208,11 @@ internal class WelcomeView(context: Context, opened: Boolean, private val next: 
     override fun progress(motion: UnwrapMotion) {
         if (!unwrapped) {
             unwrapped = true
+            runCatching {
+                val vm = context.getSystemService(android.os.VibratorManager::class.java)
+                vm?.defaultVibrator?.vibrate(android.os.VibrationEffect.createOneShot(65, android.os.VibrationEffect.DEFAULT_AMPLITUDE))
+            }
+            performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
             hint.animate().alpha(0f).setDuration(210).start()
         }
         if (motion.introTime() >= 0) reveal(motion.introTime())

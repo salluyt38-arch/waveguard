@@ -132,8 +132,7 @@ internal object LocalAgent {
             lower.contains("notifications padho") || lower.contains("read notification") -> {
                 out.put(JSONObject().put("name", "key").put("key", "notifications"))
                 out.put(JSONObject().put("name", "wait").put("ms", 700))
-                val text = SkydiveWindows.instance?.dumpVisibleText().orEmpty()
-                out.put(JSONObject().put("name", "done").put("text", text.ifBlank { "Opened notifications" }))
+                out.put(JSONObject().put("name", "read_screen"))
                 return out
             }
             lower.contains("screenshot") -> {
@@ -253,8 +252,14 @@ internal object LocalAgent {
                     val text = msgMatch.groupValues[2].trim()
                     val number = lookupContactNumber(context, who)
                     if (number != null) {
-                        val digits = number.replace(Regex("[^0-9+]"), "")
-                        val uri = Uri.parse("https://wa.me/$digits?text=" + Uri.encode(text))
+                        val rawDigits = number.replace(Regex("[^0-9+]"), "")
+                        val waDigits = when {
+                            rawDigits.startsWith("+") -> rawDigits.drop(1)
+                            rawDigits.startsWith("0") && rawDigits.length == 11 -> "91" + rawDigits.drop(1)
+                            rawDigits.length == 10 -> "91$rawDigits"
+                            else -> rawDigits
+                        }
+                        val uri = Uri.parse("https://wa.me/$waDigits?text=" + Uri.encode(text))
                         context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                         out.put(JSONObject().put("name", "done").put("text", "WhatsApp ready for $who"))
                         return out
@@ -401,7 +406,7 @@ internal object LocalAgent {
         if (openMatch != null) {
             val target = openMatch.groupValues[1].replace(Regex("\\b(?:the|my|app|please|bhai)\\b"), "").trim()
             if (launchApp(context, target)) {
-                out.put(JSONObject().put("name", "wait").put("ms", 900))
+                out.put(JSONObject().put("name", "done").put("text", "Opened $target"))
                 return out
             }
             findNodeCenter(target, w, h)?.let { (x, y) ->
@@ -431,7 +436,7 @@ internal object LocalAgent {
         }
 
         if (launchApp(context, lower) || launchMentionedApp(context, lower)) {
-            out.put(JSONObject().put("name", "wait").put("ms", 900))
+            out.put(JSONObject().put("name", "done").put("text", "Opened $lower"))
             return out
         }
         // Broken-word fallback: try matching any meaningful word (len >= 3) against visible buttons on screen

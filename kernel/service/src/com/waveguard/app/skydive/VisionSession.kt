@@ -136,6 +136,7 @@ internal class VisionSession(
                     armed = false
                     dispatchSync("skydive_label", JSONObject().put("text", "Sallu: $cmd"), owner.generation)
                     runLoop(cmd)
+                    waitTtsFinish()
                     val lowerCmd = cmd.lowercase()
                     if (wasMusicPlaying && !lowerCmd.contains("pause") && !lowerCmd.contains("mute") &&
                         !lowerCmd.contains("stop") && am?.isMusicActive == false) {
@@ -149,6 +150,17 @@ internal class VisionSession(
                 Log.w("WaveGuard", "Vision session failed", e)
                 finish(e.message ?: "Vision session failed")
             }
+        }
+    }
+
+    private suspend fun waitTtsFinish() {
+        var waited = 0
+        while (!closed && waited < 3000) {
+            val speaking = CompletableDeferred<Boolean>()
+            main.post { speaking.complete(tts?.isSpeaking == true) }
+            if (!speaking.await()) break
+            delay(150)
+            waited += 150
         }
     }
 
@@ -170,7 +182,7 @@ internal class VisionSession(
         val threshold = if (highThreshold) 7000 else 1800
         val neededHits = if (highThreshold) 3 else 1
         var hits = 0
-        val buf = ShortArray(1600)
+        val buf = ShortArray(800)
         try {
             rec.startRecording()
             while (!closed && !micMuted) {
@@ -236,7 +248,7 @@ internal class VisionSession(
             sr.startListening(intent)
         }
         return try {
-            withTimeoutOrNull(15_000) { result.await() }
+            withTimeoutOrNull(15_000) { result.await() }.also { if (it == null) delay(450) }
         } finally {
             main.post { recognizer?.destroy(); recognizer = null }
         }
@@ -244,6 +256,7 @@ internal class VisionSession(
 
     private suspend fun runLoop(task: String) {
         LocalAgent.reset()
+        agent.clearHistory()
         var step = 0
         while (!closed && step < 120) {
             step++
@@ -268,22 +281,35 @@ internal class VisionSession(
                 } else {
                     val changed = agent.screenChanged(bitmap)
                     val uiTree = runCatching {
-                        val bounds = owner.resources.displayMetrics
-                        SkydiveWindows.instance?.dumpUiTree(bounds.widthPixels, bounds.heightPixels).orEmpty()
+                        val bounds = owner.getSystemService(android.view.WindowManager::class.java)!!.maximumWindowMetrics.bounds
+                        SkydiveWindows.instance?.dumpUiTree(bounds.width(), bounds.height()).orEmpty()
                     }.getOrDefault("")
                     val apps = LocalAgent.listInstalledAppNames(owner)
                     try {
                         agent.nextActions(task, bitmap, changed, uiTree, apps)
+                    } catch (e: Exception) {
+                        val err = e.message ?: "Vision failed"
+                        CommandHistory.add(owner, task, err)
+                        dispatchSync("skydive_label", JSONObject().put("text", err), epoch)
+                        speak(err)
+                        return
                     } finally {
                         bitmap.recycle()
                     }
                 }
             }
-            if (closed || interrupted) continue
             for (i in 0 until actions.length()) {
-                if (closed || interrupted) break
+                if (closed) break
                 val action = actions.optJSONObject(i) ?: parseShorthandAction(actions.optString(i)) ?: continue
                 val name = action.optString("name")
+                if (name == "read_screen") {
+                    val summary = SkydiveWindows.instance?.dumpVisibleText().orEmpty().ifBlank { "Nothing readable on screen" }
+                    CommandHistory.add(owner, task, summary)
+                    dispatchSync("skydive_label", JSONObject().put("text", summary), epoch)
+                    speak(summary)
+                    delay(800)
+                    return
+                }
                 if (name == "done") {
                     val summary = action.optString("text").ifBlank { "Done" }
                     CommandHistory.add(owner, task, summary)

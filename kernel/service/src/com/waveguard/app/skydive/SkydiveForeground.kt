@@ -48,7 +48,9 @@ class SkydiveForeground : android.app.Service() {
     @Volatile var generation = -1L
         private set
     private val locked = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) = end("Screen locked")
+        override fun onReceive(context: Context, intent: Intent) {
+            if (vision == null) end("Screen locked")
+        }
     }
     override fun onBind(intent: Intent?) = null
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {

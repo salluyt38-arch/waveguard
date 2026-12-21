@@ -20,6 +20,10 @@ internal class VisionAgent(private val settings: VisionConfig.Settings) {
         if (history.size > 24) history.removeAt(0)
     }
 
+    fun clearHistory() {
+        history.clear()
+    }
+
     fun screenChanged(bitmap: Bitmap): Boolean {
         val w = 96
         val h = (bitmap.height * w / bitmap.width.coerceAtLeast(1)).coerceIn(12, 192)
@@ -68,11 +72,13 @@ internal class VisionAgent(private val settings: VisionConfig.Settings) {
             Provider.DEEPSEEK -> callDeepSeekText(systemPrompt, userText)
             else -> callOpenAiWithFallback(active, systemPrompt, userText, jpeg)
         }
-        val trimmed = raw.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
-        val s = trimmed.indexOf('{')
-        val e = trimmed.lastIndexOf('}')
-        val slice = if (s >= 0 && e > s) trimmed.substring(s, e + 1) else trimmed
-        return JSONObject(slice).optJSONArray("actions") ?: JSONArray()
+        val cleaned = raw
+            .replace(Regex("(?s)<think>.*?</think>"), "")
+            .trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
+        val s = cleaned.indexOf('{')
+        val e = cleaned.lastIndexOf('}')
+        val slice = if (s >= 0 && e > s) cleaned.substring(s, e + 1) else cleaned
+        return runCatching { JSONObject(slice).optJSONArray("actions") }.getOrNull() ?: JSONArray()
     }
 
     private fun callGemini(system: String, userText: String, jpegBase64: String): String {
