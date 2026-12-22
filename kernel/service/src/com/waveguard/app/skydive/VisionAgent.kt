@@ -75,6 +75,10 @@ internal class VisionAgent(private val settings: VisionConfig.Settings) {
             if (history.isNotEmpty()) append("\nHistory:\n").append(history.joinToString("\n"))
         }
         val active = if (settings.provider == Provider.AUTO) VisionConfig.detectProvider(settings.apiKey) else settings.provider
+        if (active == Provider.DEEPSEEK && uiTree.isBlank()) {
+            return JSONArray().put(JSONObject().put("name", "done")
+                .put("text", "Is screen par UI text nahi hai; visual control ke liye Gemini, OpenRouter ya Groq use karein."))
+        }
         val raw = when (active) {
             Provider.GEMINI -> callGemini(systemPrompt, userText, jpeg)
             Provider.ANTHROPIC -> callAnthropic(systemPrompt, userText, jpeg)
@@ -99,6 +103,31 @@ internal class VisionAgent(private val settings: VisionConfig.Settings) {
             val obj = JSONObject(slice)
             obj.optJSONArray("actions") ?: if (obj.has("name")) JSONArray().put(obj) else null
         }.getOrNull() ?: JSONArray()
+    }
+
+    fun nextBackgroundActions(task: String, dom: String): JSONArray {
+        val sys = "You control a background web page via DOM indices. Return ONLY JSON {\"actions\":[...]} using: " +
+            "{\"name\":\"open_url\",\"url\":\"https://...\"}, {\"name\":\"js_type\",\"idx\":0,\"text\":\"...\"}, " +
+            "{\"name\":\"js_click\",\"idx\":1}, {\"name\":\"wait\",\"ms\":1000}, {\"name\":\"done\",\"text\":\"summary\"}."
+        val usr = "Task: $task\nDOM:\n$dom"
+        val active = if (settings.provider == Provider.AUTO) VisionConfig.detectProvider(settings.apiKey) else settings.provider
+        val raw = if (active == Provider.DEEPSEEK) callDeepSeekText(sys, usr) else callDeepSeekCompatible(active, sys, usr)
+        val s = raw.indexOf('{')
+        val e = raw.lastIndexOf('}')
+        val slice = if (s >= 0 && e > s) raw.substring(s, e + 1) else raw
+        return runCatching { JSONObject(slice).optJSONArray("actions") }.getOrNull() ?: JSONArray()
+    }
+
+    private fun callDeepSeekCompatible(active: Provider, sys: String, usr: String): String {
+        val base = settings.baseUrl.ifBlank { active.defaultUrl }.trimEnd('/')
+        val model = resolvedModel ?: settings.model.ifBlank { active.defaultModel }
+        val messages = JSONArray()
+            .put(JSONObject().put("role", "system").put("content", sys))
+            .put(JSONObject().put("role", "user").put("content", usr))
+        val body = JSONObject().put("model", model).put("temperature", 0.1).put("messages", messages)
+        val headers = if (settings.apiKey.isNotBlank()) mapOf("Authorization" to "Bearer ${settings.apiKey}") else emptyMap()
+        return postJson("$base/chat/completions", body, headers)
+            .getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content")
     }
 
     private fun callGemini(system: String, userText: String, jpegBase64: String): String {

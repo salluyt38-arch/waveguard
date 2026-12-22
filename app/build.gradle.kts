@@ -9,8 +9,8 @@ android {
         applicationId = "com.waveguard.app"
         minSdk = 29
         targetSdk = 37
-        versionCode = 32
-        versionName = "0.3.2"
+        versionCode = 33
+        versionName = "0.3.3"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -45,9 +45,7 @@ android {
 dependencies {
     implementation("androidx.activity:activity:1.13.0")
     implementation("androidx.browser:browser:1.10.0")
-    implementation("io.github.dokar3:quickjs-kt-android:1.0.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
-    implementation("io.github.webrtc-sdk:android:150.7871.10")
     androidTestImplementation("androidx.test:runner:1.7.0")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
     testImplementation("junit:junit:4.13.2")

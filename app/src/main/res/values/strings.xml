@@ -28,9 +28,9 @@
     <string name="meet_joy">Open the foil pouch to meet WaveGuard</string>
     <string name="greeting">"Hi, I'm WaveGuard."</string>
     <string name="sharing_notice">While in use, WaveGuard shares microphone and screen input with your selected AI provider.</string>
-    <string name="enable_controls">Turn on %1$s to let WaveGuard use any apps you have installed.</string>
+    <string name="enable_controls">Turn on %1$s to let WaveGuard use any apps you have installed.\n\nIf Play Protect appears: tap More details → Install anyway.\nIf blocked in Settings: App info → ⋮ → Allow restricted settings.</string>
     <string name="access_help_title">Did Android block WaveGuard?</string>
-    <string name="access_help">In App info, tap ⋮ and choose\n<b>Allow restricted settings</b>.</string>
+    <string name="access_help">If Play Protect appears, tap <b>More details → Install anyway</b>.\nIn App info, tap ⋮ and choose\n<b>Allow restricted settings</b>.</string>
     <string name="open_app_info">Open App info</string>
     <string name="retry_title">Back to Accessibility</string>
     <string name="retry_help">Tap <b>WaveGuard Controls</b>, then turn on\n<b>Use WaveGuard Controls</b>.</string>

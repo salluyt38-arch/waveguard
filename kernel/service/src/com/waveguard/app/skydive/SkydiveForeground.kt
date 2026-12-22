@@ -34,7 +34,6 @@ class SkydiveForeground : android.app.Service() {
     private lateinit var screen: Rect
     private var controls: SkydiveOverlays? = null
     private var gesture: SkydiveGesture? = null
-    private var peer: SkydivePeer? = null
     private var vision: VisionSession? = null
     private var target: SkydiveWindows.Target? = null
     private var serial = 0L
@@ -83,21 +82,15 @@ class SkydiveForeground : android.app.Service() {
         try {
             screen = LocalAgent.screenBounds(ax)
             val visionSettings = com.waveguard.app.VisionConfig(this).load()
+                ?: com.waveguard.app.VisionConfig.Settings(com.waveguard.app.VisionConfig.Provider.LOCAL, "", "", "on-device")
             controls = SkydiveOverlays(ax, timing.getJSONObject("overlay").getLong("announcementMs"),
-                if (visionSettings != null && task.isEmpty()) ({ vision?.toggleMic() == true }) else null)
+                if (task.isEmpty()) ({ vision?.toggleMic() == true }) else null)
             gesture = SkydiveGesture(ax, screen, controls!!, timing.getJSONObject("input").getLong("skydiveHoldMs"))
             MainActivity.update(getString(R.string.connecting))
             StartWidget.refresh(this)
             check(ax.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME))
-            if (visionSettings != null) {
-                vision = VisionSession(this, task, projection, captureSize(), visionSettings).also { it.start() }
-                main.postDelayed(deadline, handshake.toLong())
-            } else {
-                peer = SkydivePeer(this, task, projection, captureSize()).also { it.start() }
-                main.postDelayed(deadline, handshake.toLong())
-                main.postDelayed({ end(getString(R.string.pill_timeout), timedOut = true) },
-                    transport.getLong("skydiveCallMs"))
-            }
+            vision = VisionSession(this, task, projection, captureSize(), visionSettings).also { it.start() }
+            main.postDelayed(deadline, handshake.toLong())
         } catch (_: Exception) { end("Could not start screen sharing. Check app control and try again.") }
         return START_NOT_STICKY
     }
@@ -111,7 +104,7 @@ class SkydiveForeground : android.app.Service() {
         Log.i("WaveGuard", "Connected in ${SystemClock.elapsedRealtime()-start} ms")
     }
 
-    private fun captureSize() = SkydiveVideo.captureSize(screen.width(), screen.height())
+    private fun captureSize() = LocalAgent.captureSize(screen.width(), screen.height())
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
@@ -130,7 +123,6 @@ class SkydiveForeground : android.app.Service() {
             screen.set(bounds)
             w = 0
             h = 0
-            peer?.resize(captureSize())
             vision?.resize(captureSize())
         }
         controls?.targetChanged(next != null)
@@ -141,7 +133,6 @@ class SkydiveForeground : android.app.Service() {
     fun interruptInput() {
         generation = if (target == null) -1L else ++serial
         gesture?.cancel()
-        peer?.interrupt()
         vision?.interrupt()
     }
 
@@ -270,7 +261,6 @@ class SkydiveForeground : android.app.Service() {
         main.removeCallbacksAndMessages(null)
         gesture?.cancel()
         unregisterReceiver(locked)
-        peer?.close()
         vision?.close()
         val pillShown = try {
             timedOut && reason != null && controls?.showEndPill(reason) == true

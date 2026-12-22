@@ -320,6 +320,47 @@ class MainActivity : ComponentActivity() {
             .show()
     }
 
+    private fun showOfflineModelDialog() {
+        val ready = com.waveguard.app.skydive.LocalModelManager.isDownloaded(this)
+        val mb = com.waveguard.app.skydive.LocalModelManager.downloadedSizeMb(this)
+        val msg = if (ready) "Downloaded: ${com.waveguard.app.skydive.LocalModelManager.MODEL_NAME} ($mb MB ready in app storage)."
+        else "Download ${com.waveguard.app.skydive.LocalModelManager.MODEL_NAME} into app storage for offline LOCAL mode."
+        dialog?.dismiss()
+        val builder = AlertDialog.Builder(this)
+            .setTitle("Offline AI Model")
+            .setMessage(msg)
+            .setNegativeButton("Close", null)
+        if (ready) {
+            builder.setNeutralButton("Delete") { _, _ ->
+                com.waveguard.app.skydive.LocalModelManager.deleteModel(this)
+                Toast.makeText(this, "Offline model deleted", Toast.LENGTH_SHORT).show()
+            }
+        } else {
+            builder.setPositiveButton("Download (~398 MB)") { _, _ ->
+                val status = TextView(this).apply {
+                    text = "Starting download..."
+                    setPadding(48, 32, 48, 32)
+                }
+                val prog = AlertDialog.Builder(this).setTitle("Downloading Offline Model")
+                    .setView(status).setCancelable(false).show()
+                loginScope.launch {
+                    val res = com.waveguard.app.skydive.LocalModelManager.downloadModel(applicationContext) { pct, done, total ->
+                        runOnUiThread {
+                            status.text = "Downloading: $pct% (${done / (1024 * 1024)} / ${total / (1024 * 1024)} MB)"
+                        }
+                    }
+                    runOnUiThread {
+                        prog.dismiss()
+                        Toast.makeText(this@MainActivity,
+                            if (res.isSuccess) "Offline model downloaded!" else "Download failed: ${res.exceptionOrNull()?.message}",
+                            Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
+        dialog = builder.show()
+    }
+
     private fun configureVision() {
         val current = vision.load()
         val pad = dp(20)
@@ -547,6 +588,10 @@ class MainActivity : ComponentActivity() {
         }
         options.menu.add("Background Browser (Login)").setOnMenuItemClickListener {
             openBackgroundBrowser()
+            true
+        }
+        options.menu.add("Offline AI Model (~398 MB)").setOnMenuItemClickListener {
+            showOfflineModelDialog()
             true
         }
         options.menu.add(R.string.sign_out).setOnMenuItemClickListener {

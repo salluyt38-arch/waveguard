@@ -302,10 +302,41 @@ internal class VisionSession(
                 .replace(Regex("\\s+"), " ").trim()
             val targetUrl = urlMatch?.groupValues?.get(1)
                 ?: ("https://www.google.com/search?q=" + android.net.Uri.encode(query.ifEmpty { task }))
-            val summary = bgWeb.openAndRead(targetUrl)
-            CommandHistory.add(owner, task, summary)
-            dispatchSync("skydive_label", JSONObject().put("text", summary), owner.generation)
-            speak(summary)
+            if (settings.provider == VisionConfig.Provider.LOCAL) {
+                val summary = bgWeb.openAndRead(targetUrl)
+                CommandHistory.add(owner, task, summary)
+                dispatchSync("skydive_label", JSONObject().put("text", summary), owner.generation)
+                speak(summary)
+                return
+            }
+            bgWeb.openUrl(targetUrl)
+            for (bgStep in 1..10) {
+                if (closed) break
+                val dom = bgWeb.extractDom()
+                val bgActions = runCatching { agent.nextBackgroundActions(task, dom) }.getOrNull() ?: break
+                if (bgActions.length() == 0) break
+                for (i in 0 until bgActions.length()) {
+                    val a = bgActions.optJSONObject(i) ?: continue
+                    when (a.optString("name")) {
+                        "open_url" -> bgWeb.openUrl(a.optString("url"))
+                        "js_type" -> bgWeb.actDom("js_type", a.optInt("idx"), a.optString("text"))
+                        "js_click" -> bgWeb.actDom("js_click", a.optInt("idx"))
+                        "wait" -> delay(a.optLong("ms", 800).coerceIn(50, 3000))
+                        "done" -> {
+                            val summary = a.optString("text").ifBlank { "Background task done" }
+                            CommandHistory.add(owner, task, summary)
+                            dispatchSync("skydive_label", JSONObject().put("text", summary), owner.generation)
+                            speak(summary)
+                            return
+                        }
+                    }
+                }
+                delay(400)
+            }
+            val fallback = bgWeb.openAndRead(targetUrl)
+            CommandHistory.add(owner, task, fallback)
+            dispatchSync("skydive_label", JSONObject().put("text", fallback), owner.generation)
+            speak(fallback)
             return
         }
         LocalAgent.reset()

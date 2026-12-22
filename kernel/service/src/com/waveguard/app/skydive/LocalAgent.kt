@@ -560,6 +560,11 @@ internal object LocalAgent {
         return if (res % 1.0 == 0.0) res.toLong().toString() else String.format(Locale.US, "%.2f", res)
     }
 
+    fun captureSize(width: Int, height: Int): Pair<Int, Int> {
+        val longEdge = 270 * maxOf(width, height) / minOf(width, height) * 2
+        return if (width > height) longEdge to 540 else 540 to longEdge
+    }
+
     @Suppress("DEPRECATION")
     fun screenBounds(context: Context): Rect {
         val wm = context.getSystemService(android.view.WindowManager::class.java)!!
