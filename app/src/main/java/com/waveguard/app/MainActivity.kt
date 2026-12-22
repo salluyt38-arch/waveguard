@@ -361,6 +361,21 @@ class MainActivity : ComponentActivity() {
         dialog = builder.show()
     }
 
+    @android.annotation.SuppressLint("BatteryLife")
+    private fun requestBatteryExemption() {
+        val pm = getSystemService(android.os.PowerManager::class.java)
+        if (pm?.isIgnoringBatteryOptimizations(packageName) == true) {
+            Toast.makeText(this, "WaveGuard is already exempt for 24x7 background use.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        runCatching {
+            startActivity(Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                Uri.parse("package:$packageName")))
+        }.onFailure {
+            runCatching { startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+        }
+    }
+
     private fun configureVision() {
         val current = vision.load()
         val pad = dp(20)
@@ -592,6 +607,10 @@ class MainActivity : ComponentActivity() {
         }
         options.menu.add("Offline AI Model (~398 MB)").setOnMenuItemClickListener {
             showOfflineModelDialog()
+            true
+        }
+        options.menu.add("Keep 24x7 Active (Battery)").setOnMenuItemClickListener {
+            requestBatteryExemption()
             true
         }
         options.menu.add(R.string.sign_out).setOnMenuItemClickListener {

@@ -125,7 +125,7 @@ class SkydiveForeground : android.app.Service() {
             h = 0
             vision?.resize(captureSize())
         }
-        controls?.targetChanged(next != null)
+        controls?.targetChanged(next != null, clearBanner = vision == null)
         target = next
         interruptInput()
     }

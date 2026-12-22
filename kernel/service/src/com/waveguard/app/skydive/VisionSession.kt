@@ -40,8 +40,7 @@ internal class VisionSession(
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "WaveGuard-Vision") }.asCoroutineDispatcher()
     private val scope = CoroutineScope(worker + SupervisorJob())
-    private val execDispatcher = Executors.newSingleThreadExecutor { Thread(it, "WaveGuard-Exec") }.asCoroutineDispatcher()
-    private val execScope = CoroutineScope(execDispatcher + SupervisorJob())
+    private val execScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val commandQueue = kotlinx.coroutines.channels.Channel<String>(kotlinx.coroutines.channels.Channel.UNLIMITED)
     private val agent = VisionAgent(settings)
     private val bgWeb = BackgroundWebAgent(owner)
@@ -110,7 +109,14 @@ internal class VisionSession(
                     for (cmd in commandQueue) {
                         if (closed) break
                         val wasMusic = am?.isMusicActive == true
-                        val job = launch { runLoop(cmd) }
+                        val job = launch {
+                            try {
+                                runLoop(cmd)
+                            } catch (_: CancellationException) {
+                            } catch (e: Exception) {
+                                Log.w("WaveGuard", "Task error", e)
+                            }
+                        }
                         taskJob = job
                         job.join()
                         if (taskJob === job) taskJob = null
@@ -165,14 +171,21 @@ internal class VisionSession(
                     val lowerCmd = cmd.lowercase().trim()
                     if (lowerCmd in setOf("stop", "ruko", "cancel", "band karo", "bas", "thamo", "chup")) {
                         while (commandQueue.tryReceive().isSuccess) {}
+                        agent.cancelActiveRequest()
                         taskJob?.cancel()
                         taskJob = null
                         dispatchSync("skydive_label", JSONObject().put("text", "Stopped"), owner.generation)
                         speak("Stopped")
                         continue
                     }
-                    val label = if (taskJob?.isActive == true) "Queued: $cmd" else "Sallu: $cmd"
-                    dispatchSync("skydive_label", JSONObject().put("text", label), owner.generation)
+                    // Instant barge-in: cancel any active/stuck task so the new command runs immediately!
+                    if (taskJob?.isActive == true) {
+                        while (commandQueue.tryReceive().isSuccess) {}
+                        agent.cancelActiveRequest()
+                        taskJob?.cancel()
+                        taskJob = null
+                    }
+                    dispatchSync("skydive_label", JSONObject().put("text", "Sallu: $cmd"), owner.generation)
                     commandQueue.trySend(cmd)
                 }
             } catch (e: CancellationException) {
@@ -251,6 +264,7 @@ internal class VisionSession(
 
     private suspend fun listenForCandidates(): List<String> {
         val result = CompletableDeferred<Pair<List<String>, Int>>()
+        var lastPartial: String? = null
         main.post {
             if (closed || !SpeechRecognizer.isRecognitionAvailable(owner)) {
                 result.complete(emptyList<String>() to 0)
@@ -264,9 +278,15 @@ internal class VisionSession(
                 override fun onRmsChanged(rmsdB: Float) {}
                 override fun onBufferReceived(buffer: ByteArray?) {}
                 override fun onEndOfSpeech() {}
-                override fun onPartialResults(partialResults: Bundle?) {}
+                override fun onPartialResults(partialResults: Bundle?) {
+                    val p = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                    if (!p.isNullOrBlank()) lastPartial = p
+                }
                 override fun onEvent(eventType: Int, params: Bundle?) {}
-                override fun onError(error: Int) { if (!result.isCompleted) result.complete(emptyList<String>() to error) }
+                override fun onError(error: Int) {
+                    val fallback = lastPartial?.let { listOf(it) }.orEmpty()
+                    if (!result.isCompleted) result.complete(fallback to error)
+                }
                 override fun onResults(results: Bundle?) {
                     val list = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
                     if (!result.isCompleted) result.complete(list to 0)
@@ -276,6 +296,7 @@ internal class VisionSession(
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "hi-IN")
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
             }
             sr.startListening(intent)
@@ -283,10 +304,13 @@ internal class VisionSession(
         return try {
             val pair = withTimeoutOrNull(15_000) { result.await() }
             if (pair == null) {
-                delay(450)
-                emptyList()
+                delay(250)
+                lastPartial?.let { listOf(it) }.orEmpty()
             } else {
-                if (pair.first.isEmpty() && pair.second == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) delay(600)
+                if (pair.first.isEmpty() && (pair.second == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ||
+                        pair.second == SpeechRecognizer.ERROR_AUDIO || pair.second == SpeechRecognizer.ERROR_CLIENT)) {
+                    delay(500)
+                }
                 pair.first
             }
         } finally {
@@ -343,8 +367,8 @@ internal class VisionSession(
         agent.clearHistory()
         var step = 0
         var emptyCount = 0
-        while (!closed && step < 120) {
-            interrupted = false
+        interrupted = false
+        while (!closed && !interrupted && step < 120) {
             val bitmap = captureFrame()
             if (bitmap == null) {
                 delay(250)
@@ -469,6 +493,13 @@ internal class VisionSession(
         fun sx(key: String) = (a.optInt(key, 500).coerceIn(0, 1000) * (w - 1)) / 1000
         fun sy(key: String) = (a.optInt(key, 500).coerceIn(0, 1000) * (h - 1)) / 1000
         return when (name) {
+            "cursor" -> dispatchSync("skydive_cursor", JSONObject().put("x", sx("x")).put("y", sy("y")), epoch)
+            "ink" -> {
+                val stroke = org.json.JSONArray()
+                    .put(org.json.JSONArray().put(sx("x")).put(sy("y")))
+                    .put(org.json.JSONArray().put(sx("x2")).put(sy("y2")))
+                dispatchSync("skydive_ink", JSONObject().put("strokes", org.json.JSONArray().put(stroke)), epoch)
+            }
             "click" -> dispatchSync("click", JSONObject().put("x", sx("x")).put("y", sy("y")).put("mouse_button", "left"), epoch)
             "click_text" -> {
                 val bounds = LocalAgent.screenBounds(owner)
@@ -580,7 +611,6 @@ internal class VisionSession(
             reader?.close()
             lastFrame?.recycle(); lastFrame = null
             projection?.stop()
-            execDispatcher.close()
             worker.close()
         }
     }

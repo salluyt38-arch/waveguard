@@ -14,6 +14,12 @@ internal class VisionAgent(private val settings: VisionConfig.Settings) {
     private var previousThumb: IntArray? = null
     private val history = mutableListOf<String>()
     private var resolvedModel: String? = null
+    @Volatile private var activeConn: HttpURLConnection? = null
+
+    fun cancelActiveRequest() {
+        runCatching { activeConn?.disconnect() }
+        activeConn = null
+    }
 
     fun recordAction(summary: String) {
         history.add(summary)
@@ -59,7 +65,7 @@ internal class VisionAgent(private val settings: VisionConfig.Settings) {
             "Example flow: to send a WhatsApp message, first launch WhatsApp, then click Search or the contact, then click the message box, type the message, and click Send.",
             "Return ONLY valid minified JSON with an actions array of objects: {\"actions\":[{\"name\":\"click\",\"x\":500,\"y\":300}]}",
             "Coordinates are integers 0..1000 relative to image width and height. Prefer click_text for labeled buttons (like Send, Search, Allow) or [input] / [click] coords from Visible UI Elements.",
-            "Action objects: {\"name\":\"open_url\",\"url\":\"https://...\"}, {\"name\":\"launch\",\"app\":\"...\"}, {\"name\":\"click\",\"x\":500,\"y\":300}, {\"name\":\"click_text\",\"text\":\"Send\"}, {\"name\":\"rightClick\",\"x\":500,\"y\":300}, {\"name\":\"doubleClick\",\"x\":500,\"y\":300}, {\"name\":\"drag\",\"x\":500,\"y\":700,\"x2\":500,\"y2\":300}, {\"name\":\"scroll\",\"dy\":400,\"dx\":0,\"x\":500,\"y\":500}, {\"name\":\"type\",\"text\":\"hi\"}, {\"name\":\"key\",\"key\":\"back\"}, {\"name\":\"wait\",\"ms\":800}, {\"name\":\"done\",\"text\":\"ok\"}.",
+            "Action objects: {\"name\":\"open_url\",\"url\":\"https://...\"}, {\"name\":\"launch\",\"app\":\"...\"}, {\"name\":\"cursor\",\"x\":500,\"y\":300}, {\"name\":\"ink\",\"x\":400,\"y\":250,\"x2\":600,\"y2\":350}, {\"name\":\"click\",\"x\":500,\"y\":300}, {\"name\":\"click_text\",\"text\":\"Send\"}, {\"name\":\"rightClick\",\"x\":500,\"y\":300}, {\"name\":\"doubleClick\",\"x\":500,\"y\":300}, {\"name\":\"drag\",\"x\":500,\"y\":700,\"x2\":500,\"y2\":300}, {\"name\":\"scroll\",\"dy\":400,\"dx\":0,\"x\":500,\"y\":500}, {\"name\":\"type\",\"text\":\"hi\"}, {\"name\":\"key\",\"key\":\"back\"}, {\"name\":\"wait\",\"ms\":800}, {\"name\":\"done\",\"text\":\"ok\"}.",
             "Emit only 1-2 immediate actions per step when a screen/app/keyboard transition is needed so you can see the updated screen next.",
             "If Changed is false after a click, try scrolling or an alternate element—never give up early.",
             "ONLY for financial/money actions (Pay, UPI, Bank Transfer, Checkout, Place Order, Buy Now), add \"confirm\":\"<short description>\" on that action object. Do NOT add confirm for normal messages, searches, or apps.",
@@ -181,6 +187,7 @@ internal class VisionAgent(private val settings: VisionConfig.Settings) {
         } catch (_: Exception) {
             null
         } finally {
+            if (activeConn === conn) activeConn = null
             conn.disconnect()
         }
     }
@@ -299,6 +306,7 @@ internal class VisionAgent(private val settings: VisionConfig.Settings) {
             setRequestProperty("User-Agent", "WaveGuard-Android/1")
             headers.forEach { (k, v) -> setRequestProperty(k, v) }
         }
+        activeConn = conn
         try {
             val bytes = body.toString().toByteArray(Charsets.UTF_8)
             conn.setFixedLengthStreamingMode(bytes.size)
@@ -314,6 +322,7 @@ internal class VisionAgent(private val settings: VisionConfig.Settings) {
             }
             return JSONObject(text)
         } finally {
+            if (activeConn === conn) activeConn = null
             conn.disconnect()
         }
     }

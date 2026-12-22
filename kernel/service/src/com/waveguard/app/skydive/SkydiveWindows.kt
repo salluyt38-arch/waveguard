@@ -111,7 +111,10 @@ class SkydiveWindows : AccessibilityService() {
     }
 
     fun dumpUiTree(screenW: Int, screenH: Int): String {
-        val root = windows.firstOrNull { it.isFocused }?.root ?: rootInActiveWindow ?: return ""
+        val root = windows.firstOrNull { it.isFocused }?.root
+            ?: windows.firstOrNull { it.isActive }?.root
+            ?: rootInActiveWindow
+            ?: return ""
         val sb = StringBuilder()
         val rect = android.graphics.Rect()
         val queue = ArrayDeque<Pair<AccessibilityNodeInfo, Int>>()

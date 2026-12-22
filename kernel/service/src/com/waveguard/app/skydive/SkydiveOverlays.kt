@@ -132,10 +132,10 @@ internal class SkydiveOverlays(
         pointer.point(x, y, press, travelMs)
     }
 
-    fun targetChanged(available: Boolean) {
+    fun targetChanged(available: Boolean, clearBanner: Boolean = true) {
         ink.clear()
         pointer.targetChanged(available)
-        banner.dismiss()
+        if (clearBanner) banner.dismiss()
     }
 
     fun showEndPill(message: String): Boolean {

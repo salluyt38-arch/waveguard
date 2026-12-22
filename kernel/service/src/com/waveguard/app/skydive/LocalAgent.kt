@@ -484,6 +484,12 @@ internal object LocalAgent {
                 out.put(JSONObject().put("name", "click").put("x", x).put("y", y))
                 return out
             }
+        } else if (Regex("\\b(?:ye|yeh|wo|this|that)\\b").containsMatchIn(lower) &&
+            Regex("\\b(?:kholo|khol|open|click|tap|dabao|dabaao)\\b").containsMatchIn(lower)) {
+            findCenterClickable(w, h)?.let { (x, y) ->
+                out.put(JSONObject().put("name", "click").put("x", x).put("y", y))
+                return out
+            }
         }
 
         val tapMatch = Regex("^(?:tap|click|press|select|hit|dabaao)\\s+(?:on\\s+)?(.+)$").find(lower)
@@ -665,7 +671,10 @@ internal object LocalAgent {
 
     fun findNodeCenter(query: String, w: Int, h: Int): Pair<Int, Int>? {
         val ax = SkydiveWindows.instance ?: return null
-        val root = ax.windows.firstOrNull { it.isFocused }?.root ?: ax.rootInActiveWindow ?: return null
+        val root = ax.windows.firstOrNull { it.isFocused }?.root
+            ?: ax.windows.firstOrNull { it.isActive }?.root
+            ?: ax.rootInActiveWindow
+            ?: return null
         val q = query.lowercase()
         val rect = Rect()
         var best: Pair<Int, Int>? = null
@@ -693,6 +702,38 @@ internal object LocalAgent {
             for (i in 0 until node.childCount) walk(node.getChild(i), depth + 1)
         }
         walk(root, 0)
+        return best
+    }
+
+    private fun findCenterClickable(w: Int, h: Int): Pair<Int, Int>? {
+        val ax = SkydiveWindows.instance ?: return null
+        val root = ax.windows.firstOrNull { it.isFocused }?.root
+            ?: ax.windows.firstOrNull { it.isActive }?.root
+            ?: ax.rootInActiveWindow
+            ?: return null
+        val rect = Rect()
+        var best: Pair<Int, Int>? = null
+        var bestDist = Int.MAX_VALUE
+        val q = ArrayDeque<AccessibilityNodeInfo>()
+        q.add(root)
+        var checked = 0
+        while (q.isNotEmpty() && checked < 120) {
+            checked++
+            val node = q.removeFirst()
+            if (node.isVisibleToUser && node.isClickable) {
+                node.getBoundsInScreen(rect)
+                if (!rect.isEmpty && rect.width() < w && rect.height() < h * 8 / 10) {
+                    val cx = (rect.centerX().coerceIn(0, w) * 1000) / w.coerceAtLeast(1)
+                    val cy = (rect.centerY().coerceIn(0, h) * 1000) / h.coerceAtLeast(1)
+                    val dist = kotlin.math.abs(cx - 500) + kotlin.math.abs(cy - 450)
+                    if (dist < bestDist) {
+                        bestDist = dist
+                        best = cx to cy
+                    }
+                }
+            }
+            for (i in 0 until node.childCount) node.getChild(i)?.let(q::addLast)
+        }
         return best
     }
 }
