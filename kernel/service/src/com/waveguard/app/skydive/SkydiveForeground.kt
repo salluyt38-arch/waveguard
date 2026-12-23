@@ -84,7 +84,9 @@ class SkydiveForeground : android.app.Service() {
             val visionSettings = com.waveguard.app.VisionConfig(this).load()
                 ?: com.waveguard.app.VisionConfig.Settings(com.waveguard.app.VisionConfig.Provider.LOCAL, "", "", "on-device")
             controls = SkydiveOverlays(ax, timing.getJSONObject("overlay").getLong("announcementMs"),
-                if (task.isEmpty()) ({ vision?.toggleMic() == true }) else null)
+                if (task.isEmpty()) ({ vision?.toggleMic() == true }) else null).apply {
+                setAlwaysShowDot(true)
+            }
             gesture = SkydiveGesture(ax, screen, controls!!, timing.getJSONObject("input").getLong("skydiveHoldMs"))
             MainActivity.update(getString(R.string.connecting))
             StartWidget.refresh(this)

@@ -132,6 +132,11 @@ internal class SkydiveOverlays(
         pointer.point(x, y, press, travelMs)
     }
 
+    fun setAlwaysShowDot(enabled: Boolean) {
+        pointer.alwaysShow = enabled
+        if (enabled) pointer.targetChanged(true)
+    }
+
     fun targetChanged(available: Boolean, clearBanner: Boolean = true) {
         ink.clear()
         pointer.targetChanged(available)

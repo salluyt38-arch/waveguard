@@ -571,6 +571,22 @@ internal object LocalAgent {
         return if (width > height) longEdge to 540 else 540 to longEdge
     }
 
+    fun placeCall(context: Context, target: String): Boolean {
+        val callAction = if (context.checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED)
+            Intent.ACTION_CALL else Intent.ACTION_DIAL
+        val digits = target.replace(Regex("[^0-9+*#]"), "")
+        if (digits.length >= 3 && target.any { it.isDigit() }) {
+            return startActivitySafe(context, Intent(callAction, Uri.parse("tel:$digits")))
+        }
+        val who = target.lowercase()
+            .replace(Regex("\\b(?:call|phone|dial|number|lagao|lgao|karo|milaao|milao|baat|karao|ko|ka|ki|ke|se|me|par|per|pe|please)\\b"), " ")
+            .replace(Regex("\\s+"), " ").trim()
+        if (who.isEmpty()) return false
+        val number = lookupContactNumber(context, who) ?: return false
+        val cleanNum = number.replace(Regex("[^0-9+*#]"), "")
+        return startActivitySafe(context, Intent(callAction, Uri.parse("tel:$cleanNum")))
+    }
+
     @Suppress("DEPRECATION")
     fun screenBounds(context: Context): Rect {
         val wm = context.getSystemService(android.view.WindowManager::class.java)!!

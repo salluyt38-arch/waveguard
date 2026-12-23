@@ -265,10 +265,23 @@ internal class VisionSession(
     private suspend fun listenForCandidates(): List<String> {
         val result = CompletableDeferred<Pair<List<String>, Int>>()
         var lastPartial: String? = null
+        val am = owner.getSystemService(AudioManager::class.java)
+        var mutedSys = false
+        var mutedNotif = false
         main.post {
             if (closed || !SpeechRecognizer.isRecognitionAvailable(owner)) {
                 result.complete(emptyList<String>() to 0)
                 return@post
+            }
+            runCatching {
+                if (am != null && !am.isStreamMute(AudioManager.STREAM_SYSTEM)) {
+                    am.adjustStreamVolume(AudioManager.STREAM_SYSTEM, AudioManager.ADJUST_MUTE, 0)
+                    mutedSys = true
+                }
+                if (am != null && !am.isStreamMute(AudioManager.STREAM_NOTIFICATION)) {
+                    am.adjustStreamVolume(AudioManager.STREAM_NOTIFICATION, AudioManager.ADJUST_MUTE, 0)
+                    mutedNotif = true
+                }
             }
             recognizer?.destroy()
             val sr = SpeechRecognizer.createSpeechRecognizer(owner).also { recognizer = it }
@@ -302,7 +315,7 @@ internal class VisionSession(
             sr.startListening(intent)
         }
         return try {
-            val pair = withTimeoutOrNull(15_000) { result.await() }
+            val pair = withTimeoutOrNull(8_000) { result.await() }
             if (pair == null) {
                 delay(250)
                 lastPartial?.let { listOf(it) }.orEmpty()
@@ -314,7 +327,13 @@ internal class VisionSession(
                 pair.first
             }
         } finally {
-            main.post { recognizer?.destroy(); recognizer = null }
+            main.post {
+                recognizer?.destroy(); recognizer = null
+                runCatching {
+                    if (mutedSys) am?.adjustStreamVolume(AudioManager.STREAM_SYSTEM, AudioManager.ADJUST_UNMUTE, 0)
+                    if (mutedNotif) am?.adjustStreamVolume(AudioManager.STREAM_NOTIFICATION, AudioManager.ADJUST_UNMUTE, 0)
+                }
+            }
         }
     }
 
@@ -531,6 +550,7 @@ internal class VisionSession(
             "type" -> dispatchSync("type_text", JSONObject().put("text", a.optString("text")), epoch)
             "key" -> dispatchSync("press_key", JSONObject().put("key", a.optString("key")), epoch)
             "launch" -> LocalAgent.launchApp(owner, a.optString("app"))
+            "call" -> LocalAgent.placeCall(owner, a.optString("target"))
             "open_url" -> run {
                 val raw = a.optString("url").trim()
                 val full = if (raw.contains("://") || raw.startsWith("tel:") || raw.startsWith("mailto:")) raw else "https://$raw"

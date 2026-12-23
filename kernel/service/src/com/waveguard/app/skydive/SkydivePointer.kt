@@ -24,6 +24,7 @@ internal class SkydivePointer(context: Context) : FrameLayout(context) {
     private var greeting: SkydiveAnnouncement? = null
     private var greetingPending = false
     private var connecting = false
+    var alwaysShow = false
     // The rounded tip of the rendered cursor is at (4, 4) inside its 44 dp box.
     private val cursor = ImageView(context).apply {
         setImageResource(R.drawable.cursor)
@@ -103,7 +104,7 @@ internal class SkydivePointer(context: Context) : FrameLayout(context) {
         this.available = available
         pulse.animate().cancel()
         pulse.alpha = 0f
-        if (available || connecting) {
+        if (available || connecting || alwaysShow) {
             showIfReady()
         } else {
             greeting?.dismiss()
@@ -146,7 +147,7 @@ internal class SkydivePointer(context: Context) : FrameLayout(context) {
     }
 
     private fun showIfReady() {
-        if ((!available && !connecting) || width == 0 || height == 0) return
+        if ((!available && !connecting && !alwaysShow) || width == 0 || height == 0) return
         // Show connection status before Home is ready without enabling input.
         if (cursor.alpha == 0f) {
             val last = destination
@@ -171,7 +172,7 @@ internal class SkydivePointer(context: Context) : FrameLayout(context) {
     }
 
     fun point(x: Float, y: Float, press: Boolean = false, travelMs: Long = 100) {
-        if (!available) return
+        if (!available && !alwaysShow) return
         dismissGreeting()
         move(x, y, press, travelMs)
     }
