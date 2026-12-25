@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WaveGuard Continuous QA Dashboard</title>
+  <style>
+    :root { --bg:#0d1117; --card:#161b22; --border:#30363d; --text:#e6edf3; --muted:#8b949e; --pass:#2ea043; --fail:#f85149; --skip:#d29922; --p0:#f85149; --p1:#db6d28; --p2:#d29922; --p3:#58a6ff; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background:var(--bg); color:var(--text); padding:24px; }
+    .wrap { max-width:1100px; margin:0 auto; }
+    header { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:20px; }
+    h1 { margin:0; font-size:1.5rem; }
+    .badge { padding:4px 10px; border-radius:999px; font-weight:600; font-size:0.8rem; text-transform:uppercase; }
+    .PASS { background:rgba(46,160,67,0.2); color:#3fb950; border:1px solid var(--pass); }
+    .FAIL { background:rgba(248,81,73,0.2); color:#ff7b72; border:1px solid var(--fail); }
+    .SKIPPED { background:rgba(210,153,34,0.2); color:#e3b341; border:1px solid var(--skip); }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:14px; margin-bottom:20px; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:16px; }
+    .card h3 { margin:0 0 8px; font-size:0.9rem; color:var(--muted); font-weight:500; }
+    .big { font-size:1.8rem; font-weight:700; }
+    table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--border); border-radius:10px; overflow:hidden; margin-bottom:20px; }
+    th, td { text-align:left; padding:10px 14px; border-bottom:1px solid var(--border); font-size:0.9rem; }
+    th { color:var(--muted); font-weight:600; background:#1c2128; }
+    .sev { font-weight:700; padding:2px 8px; border-radius:6px; font-size:0.75rem; }
+    .P0 { background:rgba(248,81,73,0.2); color:var(--p0); }
+    .P1 { background:rgba(219,109,40,0.2); color:var(--p1); }
+    .P2 { background:rgba(210,153,34,0.2); color:var(--p2); }
+    .P3 { background:rgba(88,166,255,0.2); color:var(--p3); }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size:0.85em; color:#79c0ff; }
+    .muted { color:var(--muted); font-size:0.85rem; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>WaveGuard Continuous QA &amp; Bug Priority Dashboard</h1>
+      <div class="muted" id="meta">Loading latest report...</div>
+    </div>
+    <div id="overall"></div>
+  </header>
+
+  <div class="grid" id="summary"></div>
+
+  <h2>Verification Suites</h2>
+  <table>
+    <thead><tr><th>Suite</th><th>Status</th><th>Duration</th><th>Details</th></tr></thead>
+    <tbody id="suites"></tbody>
+  </table>
+
+  <h2>Prioritized Defects &amp; Coverage Gaps</h2>
+  <table>
+    <thead><tr><th>Severity</th><th>ID</th><th>Category</th><th>Location</th><th>Description</th></tr></thead>
+    <tbody id="defects"></tbody>
+  </table>
+</div>
+<script>
+/*__QA_DATA_START__*/window.__QA_REPORT__ = {"project":"WaveGuard","timestamp":"2026-12-25T05:58:03.820Z","mode":"fast","overallStatus":"PASS","suites":{"nodeTests":{"name":"Node Protocol & Session Tests","status":"PASS","durationMs":454,"total":118,"passed":118,"failed":0,"details":"118/118 passed"},"unitTests":{"name":"Android Unit Tests (testDebugUnitTest)","status":"PASS","durationMs":21188,"total":41,"passed":41,"failed":0,"skipped":0,"details":"41/41 passed"},"lint":{"name":"Android Release Lint (lintRelease)","status":"SKIPPED","durationMs":0,"errors":0,"warnings":0,"details":"Skipped in --fast mode"},"audit":{"name":"Static Audit & Coverage Gap Scan","status":"PASS","durationMs":28,"sourceFiles":44,"testFiles":22,"missingTestModules":["app/src/main/java/com/waveguard/app/CommandHistory.kt","kernel/service/src/com/waveguard/app/skydive/BackgroundWebAgent.kt","kernel/service/src/com/waveguard/app/skydive/SkydiveCalls.kt","kernel/service/src/com/waveguard/app/skydive/SkydiveGesture.kt","kernel/service/src/com/waveguard/app/skydive/SkydiveWindows.kt","kernel/service/src/com/waveguard/app/skydive/VisionSession.kt"]},"adb":{"name":"ADB Runtime & Crash Monitor","status":"SKIPPED","durationMs":0,"details":"No ADB device connected"}},"summary":{"p0":0,"p1":0,"p2":6,"p3":2,"totalDefects":8},"defects":[{"id":"DEBT-1","severity":"P3","category":"tech-debt","file":"kernel/runtime/skydive/session.mjs","line":18,"message":"// TODO: Match ANDROID when SkydiveSignaling retires PROTOTYPE_PLATFORM."},{"id":"DEBT-2","severity":"P3","category":"tech-debt","file":"kernel/service/src/com/waveguard/app/skydive/SkydiveSignaling.java","line":23,"message":"// TODO: Switch to ANDROID before release, once Android offers are supported."},{"id":"GAP-3","severity":"P2","category":"missing-tests","file":"app/src/main/java/com/waveguard/app/CommandHistory.kt","line":1,"message":"Core module has no dedicated unit or instrumentation test"},{"id":"GAP-4","severity":"P2","category":"missing-tests","file":"kernel/service/src/com/waveguard/app/skydive/BackgroundWebAgent.kt","line":1,"message":"Core module has no dedicated unit or instrumentation test"},{"id":"GAP-5","severity":"P2","category":"missing-tests","file":"kernel/service/src/com/waveguard/app/skydive/SkydiveCalls.kt","line":1,"message":"Core module has no dedicated unit or instrumentation test"},{"id":"GAP-6","severity":"P2","category":"missing-tests","file":"kernel/service/src/com/waveguard/app/skydive/SkydiveGesture.kt","line":1,"message":"Core module has no dedicated unit or instrumentation test"},{"id":"GAP-7","severity":"P2","category":"missing-tests","file":"kernel/service/src/com/waveguard/app/skydive/SkydiveWindows.kt","line":1,"message":"Core module has no dedicated unit or instrumentation test"},{"id":"GAP-8","severity":"P2","category":"missing-tests","file":"kernel/service/src/com/waveguard/app/skydive/VisionSession.kt","line":1,"message":"Core module has no dedicated unit or instrumentation test"}]};/*__QA_DATA_END__*/
+function render(r) {
+  if (!r) return;
+  document.getElementById('meta').textContent = `Updated: ${r.timestamp} • Mode: ${r.mode}`;
+  document.getElementById('overall').innerHTML = `<span class="badge ${r.overallStatus}">${r.overallStatus}</span>`;
+  document.getElementById('summary').innerHTML = [
+    ['P0 Critical', r.summary.p0, 'var(--p0)'],
+    ['P1 High', r.summary.p1, 'var(--p1)'],
+    ['P2 Medium / Gaps', r.summary.p2, 'var(--p2)'],
+    ['P3 Tech Debt', r.summary.p3, 'var(--p3)'],
+  ].map(([label, val, col]) => `<div class="card"><h3>${label}</h3><div class="big" style="color:${col}">${val}</div></div>`).join('');
+
+  const suites = [r.suites.nodeTests, r.suites.unitTests, r.suites.lint, r.suites.adb];
+  document.getElementById('suites').innerHTML = suites.map(s =>
+    `<tr><td>${s.name}</td><td><span class="badge ${s.status}">${s.status}</span></td><td>${s.durationMs ?? 0}ms</td><td>${s.details}</td></tr>`
+  ).join('');
+
+  document.getElementById('defects').innerHTML = r.defects.length === 0
+    ? '<tr><td colspan="5" class="muted">No active defects detected.</td></tr>'
+    : r.defects.map(d =>
+        `<tr><td><span class="sev ${d.severity}">${d.severity}</span></td><td>${d.id}</td><td>${d.category}</td><td><code>${d.file}:${d.line}</code></td><td>${d.message}</td></tr>`
+      ).join('');
+}
+render(window.__QA_REPORT__);
+</script>
+</body>
+</html>

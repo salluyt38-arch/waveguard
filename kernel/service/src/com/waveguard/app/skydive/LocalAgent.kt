@@ -41,7 +41,7 @@ internal object LocalAgent {
             .joinToString(", ")
     }
 
-    private fun normalizeHindi(text: String): String {
+    internal fun normalizeHindi(text: String): String {
         val map = mapOf(
             "खोलो" to "open", "खोल" to "open", "चलाओ" to "chalao", "चला" to "chalao",
             "जाओ" to "jao", "पर" to "per", "पे" to "pe", "को" to "ko", "भेजो" to "bhejo",
@@ -63,7 +63,7 @@ internal object LocalAgent {
             "टॉर्च" to "torch", "फ्लैशलाइट" to "flashlight", "स्क्रीनशॉट" to "screenshot",
             "स्क्रीन" to "screen", "पढ़ो" to "padho", "क्या" to "kya", "लिखा" to "likha",
             "बैटरी" to "battery", "टाइम" to "time", "समय" to "samay", "तारीख" to "tarikh",
-            "टाइम" to "time", "समय" to "samay", "तारीख" to "tarikh", "नंबर" to "number", "डायल" to "dial",
+            "नंबर" to "number", "डायल" to "dial",
             "वाईफाई" to "wifi", "ब्लूटूथ" to "bluetooth", "वॉल्यूम" to "volume",
             "आवाज़" to "awaaz", "बढ़ाओ" to "up", "कम" to "down", "म्यूट" to "mute",
             "पापा" to "papa", "मम्मी" to "mummy", "हाय" to "hi", "हेलो" to "hello",

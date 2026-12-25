@@ -4,17 +4,24 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
-import org.json.JSONObject
+import org.json.JSONTokener
 
 /** Lightweight off-screen WebView runner for background web tasks ("Sallu background me ..."). */
 internal class BackgroundWebAgent(private val context: Context) : AutoCloseable {
     private val main = Handler(Looper.getMainLooper())
     private var webView: WebView? = null
     private var pageDone: CompletableDeferred<String>? = null
+
+    private fun decodeJsResult(raw: String?): String? {
+        if (raw == null || raw == "null") return null
+        return runCatching { JSONTokener(raw).nextValue()?.toString() }.getOrNull() ?: raw.trim('"')
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun ensureView(): WebView {
@@ -25,6 +32,12 @@ internal class BackgroundWebAgent(private val context: Context) : AutoCloseable 
             webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView, url: String) {
                     pageDone?.let { d -> if (!d.isCompleted) d.complete(url) }
+                }
+
+                override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                    if (request.isForMainFrame) {
+                        pageDone?.let { d -> if (!d.isCompleted) d.complete("ERR:${error.description}") }
+                    }
                 }
             }
             webView = this
@@ -39,6 +52,7 @@ internal class BackgroundWebAgent(private val context: Context) : AutoCloseable 
             ensureView().loadUrl(full)
         }
         val finalUrl = withTimeoutOrNull(12_000) { loaded.await() } ?: return "Background page load timed out"
+        if (finalUrl.startsWith("ERR:")) return "Background page load failed: ${finalUrl.removePrefix("ERR:")}"
         val summary = CompletableDeferred<String>()
         main.post {
             val wv = webView
@@ -47,7 +61,7 @@ internal class BackgroundWebAgent(private val context: Context) : AutoCloseable 
                 return@post
             }
             wv.evaluateJavascript("(function(){return document.title + ' - ' + (document.body?document.body.innerText:'').slice(0,220);})()") { raw ->
-                summary.complete(raw?.trim('"')?.replace("\\n", " ")?.ifBlank { finalUrl } ?: finalUrl)
+                summary.complete(decodeJsResult(raw)?.replace("\n", " ")?.ifBlank { finalUrl } ?: finalUrl)
             }
         }
         return withTimeoutOrNull(4_000) { summary.await() } ?: finalUrl
@@ -61,7 +75,7 @@ internal class BackgroundWebAgent(private val context: Context) : AutoCloseable 
                 res.complete("No background page open")
                 return@post
             }
-            wv.evaluateJavascript(js) { out -> res.complete(out?.trim('"') ?: "ok") }
+            wv.evaluateJavascript(js) { out -> res.complete(decodeJsResult(out) ?: "ok") }
         }
         return withTimeoutOrNull(4_000) { res.await() } ?: "ok"
     }

@@ -1,0 +1,6 @@
+#!/bin/sh
+echo "[WaveGuard QA] Running post-commit fast verification..."
+node qa/runner.mjs --fast || {
+  echo "[WaveGuard QA] Post-commit QA failed! Check qa/reports/latest.json" >&2
+  exit 1
+}

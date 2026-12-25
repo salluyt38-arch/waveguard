@@ -1,0 +1,129 @@
+{
+  "project": "WaveGuard",
+  "timestamp": "2026-12-25T05:58:03.820Z",
+  "mode": "fast",
+  "overallStatus": "PASS",
+  "suites": {
+    "nodeTests": {
+      "name": "Node Protocol & Session Tests",
+      "status": "PASS",
+      "durationMs": 454,
+      "total": 118,
+      "passed": 118,
+      "failed": 0,
+      "details": "118/118 passed"
+    },
+    "unitTests": {
+      "name": "Android Unit Tests (testDebugUnitTest)",
+      "status": "PASS",
+      "durationMs": 21188,
+      "total": 41,
+      "passed": 41,
+      "failed": 0,
+      "skipped": 0,
+      "details": "41/41 passed"
+    },
+    "lint": {
+      "name": "Android Release Lint (lintRelease)",
+      "status": "SKIPPED",
+      "durationMs": 0,
+      "errors": 0,
+      "warnings": 0,
+      "details": "Skipped in --fast mode"
+    },
+    "audit": {
+      "name": "Static Audit & Coverage Gap Scan",
+      "status": "PASS",
+      "durationMs": 28,
+      "sourceFiles": 44,
+      "testFiles": 22,
+      "missingTestModules": [
+        "app/src/main/java/com/waveguard/app/CommandHistory.kt",
+        "kernel/service/src/com/waveguard/app/skydive/BackgroundWebAgent.kt",
+        "kernel/service/src/com/waveguard/app/skydive/SkydiveCalls.kt",
+        "kernel/service/src/com/waveguard/app/skydive/SkydiveGesture.kt",
+        "kernel/service/src/com/waveguard/app/skydive/SkydiveWindows.kt",
+        "kernel/service/src/com/waveguard/app/skydive/VisionSession.kt"
+      ]
+    },
+    "adb": {
+      "name": "ADB Runtime & Crash Monitor",
+      "status": "SKIPPED",
+      "durationMs": 0,
+      "details": "No ADB device connected"
+    }
+  },
+  "summary": {
+    "p0": 0,
+    "p1": 0,
+    "p2": 6,
+    "p3": 2,
+    "totalDefects": 8
+  },
+  "defects": [
+    {
+      "id": "DEBT-1",
+      "severity": "P3",
+      "category": "tech-debt",
+      "file": "kernel/runtime/skydive/session.mjs",
+      "line": 18,
+      "message": "// TODO: Match ANDROID when SkydiveSignaling retires PROTOTYPE_PLATFORM."
+    },
+    {
+      "id": "DEBT-2",
+      "severity": "P3",
+      "category": "tech-debt",
+      "file": "kernel/service/src/com/waveguard/app/skydive/SkydiveSignaling.java",
+      "line": 23,
+      "message": "// TODO: Switch to ANDROID before release, once Android offers are supported."
+    },
+    {
+      "id": "GAP-3",
+      "severity": "P2",
+      "category": "missing-tests",
+      "file": "app/src/main/java/com/waveguard/app/CommandHistory.kt",
+      "line": 1,
+      "message": "Core module has no dedicated unit or instrumentation test"
+    },
+    {
+      "id": "GAP-4",
+      "severity": "P2",
+      "category": "missing-tests",
+      "file": "kernel/service/src/com/waveguard/app/skydive/BackgroundWebAgent.kt",
+      "line": 1,
+      "message": "Core module has no dedicated unit or instrumentation test"
+    },
+    {
+      "id": "GAP-5",
+      "severity": "P2",
+      "category": "missing-tests",
+      "file": "kernel/service/src/com/waveguard/app/skydive/SkydiveCalls.kt",
+      "line": 1,
+      "message": "Core module has no dedicated unit or instrumentation test"
+    },
+    {
+      "id": "GAP-6",
+      "severity": "P2",
+      "category": "missing-tests",
+      "file": "kernel/service/src/com/waveguard/app/skydive/SkydiveGesture.kt",
+      "line": 1,
+      "message": "Core module has no dedicated unit or instrumentation test"
+    },
+    {
+      "id": "GAP-7",
+      "severity": "P2",
+      "category": "missing-tests",
+      "file": "kernel/service/src/com/waveguard/app/skydive/SkydiveWindows.kt",
+      "line": 1,
+      "message": "Core module has no dedicated unit or instrumentation test"
+    },
+    {
+      "id": "GAP-8",
+      "severity": "P2",
+      "category": "missing-tests",
+      "file": "kernel/service/src/com/waveguard/app/skydive/VisionSession.kt",
+      "line": 1,
+      "message": "Core module has no dedicated unit or instrumentation test"
+    }
+  ]
+}

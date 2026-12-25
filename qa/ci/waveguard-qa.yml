@@ -1,0 +1,36 @@
+name: WaveGuard Continuous QA
+
+on:
+  push:
+    branches: [ main, "qa/**" ]
+  pull_request:
+    branches: [ main ]
+  schedule:
+    - cron: "0 2 * * *"
+
+jobs:
+  qa-pipeline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: android-actions/setup-android@v3
+      - name: Run WaveGuard QA Pipeline
+        run: node qa/runner.mjs
+      - name: Assemble Debug APK
+        run: ./gradlew assembleDebug --no-daemon
+      - name: Upload QA Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: waveguard-qa-reports
+          path: |
+            qa/reports/
+            qa/dashboard.html
+            app/build/reports/lint-results-release.html

@@ -549,8 +549,11 @@ internal class VisionSession(
             reader?.close()
             lastFrame?.recycle(); lastFrame = null
             projection?.stop()
-            execDispatcher.close()
-            worker.close()
+            scope.cancel()
+            main.post {
+                execDispatcher.close()
+                worker.close()
+            }
         }
     }
 }

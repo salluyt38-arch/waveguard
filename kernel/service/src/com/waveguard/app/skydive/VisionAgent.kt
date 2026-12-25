@@ -81,6 +81,10 @@ internal class VisionAgent(private val settings: VisionConfig.Settings) {
             Provider.DEEPSEEK -> callDeepSeekText(systemPrompt, userText)
             else -> callOpenAiWithFallback(active, systemPrompt, userText, jpeg)
         }
+        return parseActions(raw)
+    }
+
+    internal fun parseActions(raw: String): JSONArray {
         val cleaned = raw
             .replace(Regex("(?s)<think>.*?</think>"), "")
             .trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
