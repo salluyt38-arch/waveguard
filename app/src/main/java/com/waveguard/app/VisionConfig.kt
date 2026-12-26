@@ -2,6 +2,7 @@ package com.waveguard.app
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.core.content.edit
 
 class VisionConfig(context: Context) {
     enum class Provider(val id: String, val label: String, val defaultUrl: String, val defaultModel: String) {
@@ -30,12 +31,12 @@ class VisionConfig(context: Context) {
         val cleanKey = apiKey.trim().removePrefix("Bearer ").removePrefix("bearer ").replace(Regex("\\s+"), "")
         val effectiveProvider = if (provider == Provider.AUTO && cleanKey.isEmpty()) Provider.LOCAL else provider
         val resolved = if (effectiveProvider == Provider.AUTO) detectProvider(cleanKey) else effectiveProvider
-        prefs.edit()
-            .putString("provider", effectiveProvider.id)
-            .putString("apiKey", cleanKey)
-            .putString("baseUrl", baseUrl.trim().ifEmpty { resolved.defaultUrl }.trimEnd('/'))
-            .putString("model", model.trim().ifEmpty { resolved.defaultModel })
-            .apply()
+        prefs.edit {
+            putString("provider", effectiveProvider.id)
+            putString("apiKey", cleanKey)
+            putString("baseUrl", baseUrl.trim().ifEmpty { resolved.defaultUrl }.trimEnd('/'))
+            putString("model", model.trim().ifEmpty { resolved.defaultModel })
+        }
     }
 
     fun load(): Settings? {
@@ -52,7 +53,7 @@ class VisionConfig(context: Context) {
     }
 
     fun clear() {
-        prefs.edit().clear().apply()
+        prefs.edit { clear() }
     }
 
     companion object {

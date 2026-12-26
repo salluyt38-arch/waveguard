@@ -12,14 +12,15 @@ import android.view.accessibility.*
 import android.view.inputmethod.EditorInfo
 import com.waveguard.app.MainActivity
 import com.waveguard.app.StartWidget
+import java.lang.ref.WeakReference
 
 class SkydiveWindows : AccessibilityService() {
     companion object {
-        var instance: SkydiveWindows? = null
-            private set
+        private var ref: WeakReference<SkydiveWindows>? = null
+        val instance: SkydiveWindows? get() = ref?.get()
     }
     override fun onServiceConnected() {
-        instance = this
+        ref = WeakReference(this)
         // Restore Joy if Android killed the previous process before the session could end.
         StartWidget.refresh(this)
         MainActivity.update()
@@ -27,10 +28,16 @@ class SkydiveWindows : AccessibilityService() {
     override fun onUnbind(intent: Intent): Boolean {
         dismissEndAlert()
         binding = null
-        instance = null
+        if (ref?.get() === this) ref = null
         SkydiveForeground.active?.end()
         MainActivity.update()
         return super.onUnbind(intent)
+    }
+    override fun onDestroy() {
+        dismissEndAlert()
+        binding = null
+        if (ref?.get() === this) ref = null
+        super.onDestroy()
     }
     override fun onInterrupt() { SkydiveForeground.active?.end() }
     override fun onAccessibilityEvent(event: AccessibilityEvent) {

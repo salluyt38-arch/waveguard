@@ -227,7 +227,8 @@ function runAdbRuntimeCheck() {
     if (devices.length === 0) {
       return { name: 'ADB Runtime & Crash Monitor', status: 'SKIPPED', durationMs: 0, details: 'No ADB device connected' };
     }
-    const logcat = execFileSync(adb, ['logcat', '-d', '-t', '500'], { encoding: 'utf8', timeout: 10000 });
+    const serial = devices[0].trim().split(/\s+/)[0];
+    const logcat = execFileSync(adb, ['-s', serial, 'logcat', '-d', '-t', '500'], { encoding: 'utf8', timeout: 10000 });
     const crashes = logcat.split(/\r?\n/).filter((l) => /FATAL EXCEPTION|ANR in|OutOfMemoryError|AndroidRuntime.*com\.waveguard/.test(l));
     let deviceTestStatus = 'SKIPPED (pass --device to run)';
     if (WITH_DEVICE) {

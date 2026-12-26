@@ -22,6 +22,8 @@ import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.util.Log
 import android.view.KeyEvent
+import androidx.core.graphics.createBitmap
+import androidx.core.net.toUri
 import com.waveguard.app.CommandHistory
 import com.waveguard.app.VisionConfig
 import kotlinx.coroutines.*
@@ -116,7 +118,7 @@ internal class VisionSession(
                         if (taskJob === job) taskJob = null
                         val lowerCmd = cmd.lowercase()
                         if (commandQueue.isEmpty && wasMusic && !lowerCmd.contains("pause") &&
-                            !lowerCmd.contains("mute") && !lowerCmd.contains("stop") && am?.isMusicActive == false) {
+                            !lowerCmd.contains("mute") && !lowerCmd.contains("stop") && !am.isMusicActive) {
                             am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY))
                             am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY))
                         }
@@ -136,7 +138,7 @@ internal class VisionSession(
                     val candidates = listenForCandidates()
                     if (closed || pauseVoiceLoop) continue
                     if (candidates.isEmpty()) {
-                        if (wasMusicPlaying && am?.isMusicActive == false && taskJob?.isActive != true) {
+                        if (wasMusicPlaying && !am.isMusicActive && taskJob?.isActive != true) {
                             am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY))
                             am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY))
                             delay(1000)
@@ -147,7 +149,7 @@ internal class VisionSession(
                     val cmd = candidates.firstNotNullOfOrNull { extractWakeCommand(it, armed) }
                     if (cmd == null) {
                         armed = false
-                        if (wasMusicPlaying && am?.isMusicActive == false && taskJob?.isActive != true) {
+                        if (wasMusicPlaying && !am.isMusicActive && taskJob?.isActive != true) {
                             am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY))
                             am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY))
                             delay(1000)
@@ -472,7 +474,7 @@ internal class VisionSession(
             "open_url" -> run {
                 val raw = a.optString("url").trim()
                 val full = if (raw.contains("://") || raw.startsWith("tel:") || raw.startsWith("mailto:")) raw else "https://$raw"
-                LocalAgent.startActivitySafe(owner, Intent(Intent.ACTION_VIEW, android.net.Uri.parse(full)))
+                LocalAgent.startActivitySafe(owner, Intent(Intent.ACTION_VIEW, full.toUri()))
             }
             else -> false
         }
@@ -507,7 +509,7 @@ internal class VisionSession(
             val fresh = image.use { img ->
                 val plane = img.planes[0]
                 val stride = plane.rowStride / plane.pixelStride
-                val raw = Bitmap.createBitmap(stride, img.height, Bitmap.Config.ARGB_8888)
+                val raw = createBitmap(stride, img.height)
                 raw.copyPixelsFromBuffer(plane.buffer)
                 if (stride == img.width) raw
                 else Bitmap.createBitmap(raw, 0, 0, img.width, img.height).also { raw.recycle() }

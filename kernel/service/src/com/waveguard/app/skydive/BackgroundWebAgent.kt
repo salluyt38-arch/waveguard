@@ -18,9 +18,11 @@ internal class BackgroundWebAgent(private val context: Context) : AutoCloseable 
     private var webView: WebView? = null
     private var pageDone: CompletableDeferred<String>? = null
 
-    private fun decodeJsResult(raw: String?): String? {
-        if (raw == null || raw == "null") return null
-        return runCatching { JSONTokener(raw).nextValue()?.toString() }.getOrNull() ?: raw.trim('"')
+    companion object {
+        internal fun decodeJsResult(raw: String?): String? {
+            if (raw == null || raw == "null") return null
+            return runCatching { JSONTokener(raw).nextValue()?.toString() }.getOrNull() ?: raw.trim('"')
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")

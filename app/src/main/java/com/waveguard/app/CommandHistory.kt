@@ -1,6 +1,7 @@
 package com.waveguard.app
 
 import android.content.Context
+import androidx.core.content.edit
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -20,7 +21,7 @@ object CommandHistory {
         val entry = JSONObject().put("time", time).put("cmd", command.take(120)).put("res", result.take(120))
         val next = JSONArray().put(entry)
         for (i in 0 until minOf(arr.length(), MAX - 1)) next.put(arr.get(i))
-        prefs.edit().putString(KEY, next.toString()).apply()
+        prefs.edit { putString(KEY, next.toString()) }
     }
 
     fun list(context: Context): List<String> {
@@ -38,6 +39,6 @@ object CommandHistory {
     }
 
     fun clear(context: Context) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { clear() }
     }
 }

@@ -545,7 +545,7 @@ internal object LocalAgent {
         }
     }
 
-    private fun evalMath(lower: String): String? {
+    internal fun evalMath(lower: String): String? {
         val m = Regex("(\\d+(?:\\.\\d+)?)\\s*(\\+|\\-|\\*|x|into|times|/|by|plus|minus)\\s*(\\d+(?:\\.\\d+)?)").find(lower)
             ?: return null
         val a = m.groupValues[1].toDoubleOrNull() ?: return null

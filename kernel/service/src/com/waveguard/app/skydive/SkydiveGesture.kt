@@ -61,6 +61,7 @@ internal class SkydiveGesture(private val ax: SkydiveWindows, private val screen
     private fun at(x: Float, y: Float) = Path().apply { moveTo(x, y) }
 
     fun apply(method: String, p: JSONObject, width: Int, height: Int, done: (Boolean) -> Unit) {
+        if (width <= 0 || height <= 0 || screen.width() <= 0 || screen.height() <= 0) return done(false)
         val sx = screen.width().toFloat() / width
         val sy = screen.height().toFloat() / height
         val x = p.optInt("x", p.optInt("from_x", -1)) * sx
@@ -97,8 +98,10 @@ internal class SkydiveGesture(private val ax: SkydiveWindows, private val screen
                 }
                 "up" -> if (touch != null && touch.x == x && touch.y == y) touch.release(done) else done(false)
                 "" -> {
-                    val endX = p.getInt("to_x") * sx
-                    val endY = p.getInt("to_y") * sy
+                    val maxX = (screen.right - 1).coerceAtLeast(screen.left).toFloat()
+                    val maxY = (screen.bottom - 1).coerceAtLeast(screen.top).toFloat()
+                    val endX = (p.getInt("to_x") * sx).coerceIn(screen.left.toFloat(), maxX)
+                    val endY = (p.getInt("to_y") * sy).coerceIn(screen.top.toFloat(), maxY)
                     val path = at(x, y).apply { lineTo(endX, endY) }
                     overlay.point(endX, endY, false, 200)
                     dispatch(StrokeDescription(path, 0, 200), done)

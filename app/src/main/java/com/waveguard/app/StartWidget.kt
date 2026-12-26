@@ -10,6 +10,7 @@ import android.content.SharedPreferences
 import android.util.Log
 import android.view.View
 import android.widget.RemoteViews
+import androidx.core.content.edit
 import androidx.core.service.quicksettings.PendingIntentActivityWrapper
 import com.waveguard.app.skydive.SkydiveForeground
 
@@ -20,19 +21,19 @@ class StartWidget : AppWidgetProvider() {
 
         internal fun sessionCompleted(context: Context) {
             val setup = context.getSharedPreferences("setup", Context.MODE_PRIVATE)
-            if (!setup.contains(OFFER)) setup.edit().putBoolean(OFFER, true).apply()
+            if (!setup.contains(OFFER)) setup.edit { putBoolean(OFFER, true) }
         }
 
         internal fun takeOffer(context: Context, setup: SharedPreferences): Boolean {
             if (!setup.getBoolean(OFFER, false)) return false
-            setup.edit().putBoolean(OFFER, false).apply()
+            setup.edit { putBoolean(OFFER, false) }
             val manager = AppWidgetManager.getInstance(context)
             return manager.isRequestPinAppWidgetSupported &&
                 manager.getAppWidgetIds(ComponentName(context, StartWidget::class.java)).isEmpty()
         }
 
         internal fun requestPin(context: Context, setup: SharedPreferences): Boolean {
-            setup.edit().putBoolean(OFFER, false).apply()
+            setup.edit { putBoolean(OFFER, false) }
             val manager = AppWidgetManager.getInstance(context)
             return manager.isRequestPinAppWidgetSupported &&
                 manager.requestPinAppWidget(ComponentName(context, StartWidget::class.java), null, null)

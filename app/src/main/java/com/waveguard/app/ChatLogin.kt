@@ -5,6 +5,8 @@ import android.net.Uri
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties.*
 import android.util.Base64
+import androidx.core.content.edit
+import androidx.core.net.toUri
 import org.json.JSONObject
 import java.net.*
 import java.security.*
@@ -39,7 +41,7 @@ class ChatLogin(context: Context) {
     }
 
     fun signOut() {
-        store.edit().clear().apply()
+        store.edit { clear() }
         KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(alias)
     }
 
@@ -60,7 +62,7 @@ class ChatLogin(context: Context) {
             "code_challenge" to challenge, "code_challenge_method" to "S256",
             "id_token_add_organizations" to "true", "codex_cli_simplified_flow" to "true",
             "originator" to "skydroid")
-        val url = Uri.parse("$issuer/oauth/authorize").buildUpon()
+        val url = "$issuer/oauth/authorize".toUri().buildUpon()
         if (switching) url.appendQueryParameter("prompt", "select_account")
         query.forEach { (k,v) -> url.appendQueryParameter(k,v) }
         val code = receiveCode(url.build(), state, openBrowser)
@@ -100,7 +102,7 @@ class ChatLogin(context: Context) {
                         }
                     }.getOrNull() ?: return@client
                     if (!line.startsWith("GET /auth/callback?")) return@client
-                    val uri = Uri.parse(line.split(" ")[1])
+                    val uri = line.split(" ")[1].toUri()
                     if (uri.getQueryParameter("state") != state) return@client
                     val code = uri.getQueryParameter("code")?.takeIf {
                         it.isNotBlank() && uri.getQueryParameter("error") == null

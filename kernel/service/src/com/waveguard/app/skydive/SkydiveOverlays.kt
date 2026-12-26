@@ -36,8 +36,15 @@ internal class SkydiveOverlays(
         addView(banner, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL)
             .apply { setMargins(dp(16), topInset + dp(8), dp(16), dp(48)) })
     }
-    private val micButton = if (onMicToggle != null) TextView(ax).apply {
-        text = "Mic ON"
+    private val micButton = if (onMicToggle != null) object : TextView(ax) {
+        override fun performClick(): Boolean {
+            super.performClick()
+            val muted = onMicToggle.invoke()
+            updateMicUi(muted)
+            return true
+        }
+    }.apply {
+        text = ax.getString(R.string.mic_on)
         textSize = 12f
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         setTextColor(Color.WHITE)
@@ -48,15 +55,11 @@ internal class SkydiveOverlays(
             cornerRadius = dp(20).toFloat()
             setStroke(maxOf(1, dp(1)), 0x66ffffff)
         }
-        setOnClickListener {
-            val muted = onMicToggle.invoke()
-            updateMicUi(muted)
-        }
     } else null
 
     private fun updateMicUi(muted: Boolean) {
         val btn = micButton ?: return
-        btn.text = if (muted) "Mic OFF" else "Mic ON"
+        btn.setText(if (muted) R.string.mic_off else R.string.mic_on)
         (btn.background as? GradientDrawable)?.setColor(if (muted) 0xd94b5563.toInt() else 0xd91d4ed8.toInt())
     }
 
@@ -167,7 +170,7 @@ internal class SkydiveOverlays(
 
     override fun close() {
         targetChanged(false)
-        if (layer.parent != null) wm.removeViewImmediate(layer)
-        micButton?.let { if (it.parent != null) wm.removeViewImmediate(it) }
+        if (layer.parent != null) runCatching { wm.removeViewImmediate(layer) }
+        micButton?.let { if (it.parent != null) runCatching { wm.removeViewImmediate(it) } }
     }
 }

@@ -26,6 +26,9 @@ class LocalAgentTest {
         assertEquals("done", math!!.getJSONObject(0).getString("name"))
         assertEquals("Answer is 42", math.getJSONObject(0).getString("text"))
 
+        assertEquals("3.75", LocalAgent.evalMath("15 / 4"))
+        assertNull(LocalAgent.evalMath("10 / 0"))
+
         assertNull(LocalAgent.tryInstant(dummyContext, "open whatsapp and send hi to papa", 1080, 2400))
     }
 }

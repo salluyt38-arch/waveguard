@@ -44,4 +44,6 @@
     <string name="return_to_finish">Return to WaveGuard to finish signing in. You can close this tab.</string>
     <string name="login_cancelled">Sign-in didn’t complete. Return to WaveGuard to try again.</string>
     <string name="pill_timeout">Max session length hit</string>
+    <string name="mic_on">Mic ON</string>
+    <string name="mic_off">Mic OFF</string>
 </resources>

@@ -2,6 +2,7 @@ package com.waveguard.app.skydive
 
 import android.graphics.Bitmap
 import android.util.Base64
+import androidx.core.graphics.scale
 import com.waveguard.app.VisionConfig
 import com.waveguard.app.VisionConfig.Provider
 import org.json.JSONArray
@@ -27,7 +28,7 @@ internal class VisionAgent(private val settings: VisionConfig.Settings) {
     fun screenChanged(bitmap: Bitmap): Boolean {
         val w = 96
         val h = (bitmap.height * w / bitmap.width.coerceAtLeast(1)).coerceIn(12, 192)
-        val scaled = Bitmap.createScaledBitmap(bitmap, w, h, true)
+        val scaled = bitmap.scale(w, h)
         val pixels = IntArray(w * h)
         scaled.getPixels(pixels, 0, w, 0, 0, w, h)
         if (scaled !== bitmap) scaled.recycle()
@@ -47,7 +48,7 @@ internal class VisionAgent(private val settings: VisionConfig.Settings) {
         val maxW = 540
         val scaled = if (bitmap.width > maxW) {
             val sh = (bitmap.height * maxW / bitmap.width.coerceAtLeast(1)).coerceAtLeast(1)
-            Bitmap.createScaledBitmap(bitmap, maxW, sh, true)
+            bitmap.scale(maxW, sh)
         } else bitmap
         val jpeg = ByteArrayOutputStream().use { out ->
             scaled.compress(Bitmap.CompressFormat.JPEG, 60, out)

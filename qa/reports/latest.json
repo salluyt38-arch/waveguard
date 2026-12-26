@@ -1,13 +1,13 @@
 {
   "project": "WaveGuard",
-  "timestamp": "2026-12-25T05:58:03.820Z",
-  "mode": "fast",
+  "timestamp": "2026-12-26T10:33:32.642Z",
+  "mode": "standard",
   "overallStatus": "PASS",
   "suites": {
     "nodeTests": {
       "name": "Node Protocol & Session Tests",
       "status": "PASS",
-      "durationMs": 454,
+      "durationMs": 443,
       "total": 118,
       "passed": 118,
       "failed": 0,
@@ -16,30 +16,46 @@
     "unitTests": {
       "name": "Android Unit Tests (testDebugUnitTest)",
       "status": "PASS",
-      "durationMs": 21188,
-      "total": 41,
-      "passed": 41,
+      "durationMs": 71040,
+      "total": 42,
+      "passed": 42,
       "failed": 0,
       "skipped": 0,
-      "details": "41/41 passed"
+      "details": "42/42 passed"
     },
     "lint": {
       "name": "Android Release Lint (lintRelease)",
-      "status": "SKIPPED",
-      "durationMs": 0,
+      "status": "PASS",
+      "durationMs": 129340,
       "errors": 0,
-      "warnings": 0,
-      "details": "Skipped in --fast mode"
+      "warnings": 24,
+      "findings": [
+        "C:\\Users\\pc\\.gemini\\antigravity\\scratch\\waveguard\\app\\build.gradle.kts:46: Warning: A newer version of androidx.activity:activity than 1.13.0 is available: 1.13.1 [GradleDependency]",
+        "C:\\Users\\pc\\.gemini\\antigravity\\scratch\\waveguard\\app\\build.gradle.kts:48: Warning: A newer version of io.github.dokar3:quickjs-kt-android than 1.0.3 is available: 1.1.4 [NewerVersionAvailable]",
+        "C:\\Users\\pc\\.gemini\\antigravity\\scratch\\waveguard\\app\\build.gradle.kts:49: Warning: A newer version of org.jetbrains.kotlinx:kotlinx-coroutines-android than 1.10.2 is available: 1.11.0 [NewerVersionAvailable]",
+        "C:\\Users\\pc\\.gemini\\antigravity\\scratch\\waveguard\\app\\build.gradle.kts:54: Warning: A newer version of org.json:json than 20250517 is available: 20261213 [NewerVersionAvailable]",
+        "C:\\Users\\pc\\.gemini\\antigravity\\scratch\\waveguard\\app\\src\\main\\java\\com\\waveguard\\app\\art\\SetupViews.kt:101: Warning: Custom view WelcomeView is missing constructor used by tools: (Context) or (Context,AttributeSet) or (Context,AttributeSet,int) [ViewConstructor]",
+        "C:\\Users\\pc\\.gemini\\antigravity\\scratch\\waveguard\\app\\src\\main\\java\\com\\waveguard\\app\\art\\SetupViews.kt:260: Warning: Custom view SetupView is missing constructor used by tools: (Context) or (Context,AttributeSet) or (Context,AttributeSet,int) [ViewConstructor]",
+        "C:\\Users\\pc\\.gemini\\antigravity\\scratch\\waveguard\\app\\src\\main\\java\\com\\waveguard\\app\\art\\SetupViews.kt:359: Warning: Custom view SkydiveAccessView is missing constructor used by tools: (Context) or (Context,AttributeSet) or (Context,AttributeSet,int) [ViewConstructor]",
+        "C:\\Users\\pc\\.gemini\\antigravity\\scratch\\waveguard\\app\\src\\main\\java\\com\\waveguard\\app\\art\\SetupViews.kt:419: Warning: Custom view HomeView is missing constructor used by tools: (Context) or (Context,AttributeSet) or (Context,AttributeSet,int) [ViewConstructor]",
+        "C:\\Users\\pc\\.gemini\\antigravity\\scratch\\waveguard\\app\\src\\main\\java\\com\\waveguard\\app\\art\\SkyView.java:14: Warning: Custom view SkyView is missing constructor used by tools: (Context) or (Context,AttributeSet) or (Context,AttributeSet,int) [ViewConstructor]",
+        "C:\\Users\\pc\\.gemini\\antigravity\\scratch\\waveguard\\kernel\\service\\src\\com\\waveguard\\app\\skydive\\SkydiveAnnouncement.kt:23: Warning: Custom view SkydiveAnnouncement is missing constructor used by tools: (Context) or (Context,AttributeSet) or (Context,AttributeSet,int) [ViewConstructor]",
+        "C:\\Users\\pc\\.gemini\\antigravity\\scratch\\waveguard\\app\\src\\main\\java\\com\\waveguard\\app\\ChatLogin.kt:161: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]",
+        "C:\\Users\\pc\\.gemini\\antigravity\\scratch\\waveguard\\kernel\\service\\src\\com\\waveguard\\app\\skydive\\LocalAgent.kt:135: Warning: Use the KTX extension function String.toUri instead? [UseKtx]",
+        "C:\\Users\\pc\\.gemini\\antigravity\\scratch\\waveguard\\kernel\\service\\src\\com\\waveguard\\app\\skydive\\LocalAgent.kt:260: Warning: Use the KTX extension function String.toUri instead? [UseKtx]",
+        "C:\\Users\\pc\\.gemini\\antigravity\\scratch\\waveguard\\kernel\\service\\src\\com\\waveguard\\app\\skydive\\LocalAgent.kt:281: Warning: Use the KTX extension function String.toUri instead? [UseKtx]",
+        "C:\\Users\\pc\\.gemini\\antigravity\\scratch\\waveguard\\kernel\\service\\src\\com\\waveguard\\app\\skydive\\LocalAgent.kt:330: Warning: Use the KTX extension function String.toUri instead? [UseKtx]"
+      ],
+      "details": "0 errors, 24 warnings"
     },
     "audit": {
       "name": "Static Audit & Coverage Gap Scan",
       "status": "PASS",
-      "durationMs": 28,
+      "durationMs": 54,
       "sourceFiles": 44,
-      "testFiles": 22,
+      "testFiles": 23,
       "missingTestModules": [
         "app/src/main/java/com/waveguard/app/CommandHistory.kt",
-        "kernel/service/src/com/waveguard/app/skydive/BackgroundWebAgent.kt",
         "kernel/service/src/com/waveguard/app/skydive/SkydiveCalls.kt",
         "kernel/service/src/com/waveguard/app/skydive/SkydiveGesture.kt",
         "kernel/service/src/com/waveguard/app/skydive/SkydiveWindows.kt",
@@ -50,15 +66,15 @@
       "name": "ADB Runtime & Crash Monitor",
       "status": "SKIPPED",
       "durationMs": 0,
-      "details": "No ADB device connected"
+      "details": "spawnSync C:\\Users\\pc\\AppData\\Local\\Android\\Sdk\\platform-tools\\adb.exe ETIMEDOUT"
     }
   },
   "summary": {
     "p0": 0,
     "p1": 0,
-    "p2": 6,
+    "p2": 5,
     "p3": 2,
-    "totalDefects": 8
+    "totalDefects": 7
   },
   "defects": [
     {
@@ -89,7 +105,7 @@
       "id": "GAP-4",
       "severity": "P2",
       "category": "missing-tests",
-      "file": "kernel/service/src/com/waveguard/app/skydive/BackgroundWebAgent.kt",
+      "file": "kernel/service/src/com/waveguard/app/skydive/SkydiveCalls.kt",
       "line": 1,
       "message": "Core module has no dedicated unit or instrumentation test"
     },
@@ -97,7 +113,7 @@
       "id": "GAP-5",
       "severity": "P2",
       "category": "missing-tests",
-      "file": "kernel/service/src/com/waveguard/app/skydive/SkydiveCalls.kt",
+      "file": "kernel/service/src/com/waveguard/app/skydive/SkydiveGesture.kt",
       "line": 1,
       "message": "Core module has no dedicated unit or instrumentation test"
     },
@@ -105,20 +121,12 @@
       "id": "GAP-6",
       "severity": "P2",
       "category": "missing-tests",
-      "file": "kernel/service/src/com/waveguard/app/skydive/SkydiveGesture.kt",
-      "line": 1,
-      "message": "Core module has no dedicated unit or instrumentation test"
-    },
-    {
-      "id": "GAP-7",
-      "severity": "P2",
-      "category": "missing-tests",
       "file": "kernel/service/src/com/waveguard/app/skydive/SkydiveWindows.kt",
       "line": 1,
       "message": "Core module has no dedicated unit or instrumentation test"
     },
     {
-      "id": "GAP-8",
+      "id": "GAP-7",
       "severity": "P2",
       "category": "missing-tests",
       "file": "kernel/service/src/com/waveguard/app/skydive/VisionSession.kt",

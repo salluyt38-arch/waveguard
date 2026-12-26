@@ -47,6 +47,7 @@ class SkydiveForeground : android.app.Service() {
     private var peak = 0
     @Volatile var generation = -1L
         private set
+    private var receiverRegistered = false
     private val locked = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (vision == null) end("Screen locked")
@@ -72,6 +73,7 @@ class SkydiveForeground : android.app.Service() {
         startForeground(1, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or audio)
         current.value = this
         registerReceiver(locked, IntentFilter(Intent.ACTION_SCREEN_OFF), RECEIVER_NOT_EXPORTED)
+        receiverRegistered = true
         try {
             screen = ax.getSystemService(WindowManager::class.java)!!.maximumWindowMetrics.bounds
             val visionSettings = com.waveguard.app.VisionConfig(this).load()
@@ -261,7 +263,10 @@ class SkydiveForeground : android.app.Service() {
         generation = -1
         main.removeCallbacksAndMessages(null)
         gesture?.cancel()
-        unregisterReceiver(locked)
+        if (receiverRegistered) {
+            receiverRegistered = false
+            runCatching { unregisterReceiver(locked) }
+        }
         peer?.close()
         vision?.close()
         val pillShown = try {
